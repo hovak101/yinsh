@@ -276,6 +276,19 @@ export default function GameBoard({
     return () => { supabase.removeChannel(channel); };
   }, [gameId, loadBoard]);
 
+  const currentPlayer = snapshot?.currentPlayer ?? null;
+  const phase = snapshot?.phase ?? null;
+
+  // Polling fallback — keeps opponent's view fresh every 3s
+  useEffect(() => {
+    if (!currentPlayer || phase === 'FINISHED') return;
+    if (currentPlayer === userColor) return; // it's my turn, no need to poll
+    const id = setInterval(() => {
+      if (!submittingRef.current) loadBoard();
+    }, 3000);
+    return () => clearInterval(id);
+  }, [currentPlayer, phase, userColor, loadBoard]);
+
   function handleCellClick(cell: CubeCoord) {
     if (!snapshot) return;
     if (snapshot.currentPlayer !== userColor) return;
@@ -434,6 +447,8 @@ export default function GameBoard({
                 onMouseLeave={() => setHoveredCell(null)}
                 style={{ cursor: 'pointer' }}
               >
+                {/* 0. Transparent hit area */}
+                <circle cx={x} cy={y} r={33} fill="transparent" />
                 {/* 1. Row highlight */}
                 {isRowHL && (
                   <circle cx={x} cy={y} r={20} fill="rgba(251,191,36,0.35)" />
