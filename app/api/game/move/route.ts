@@ -118,11 +118,14 @@ export async function POST(request: NextRequest) {
 
   if (winStatus !== 'IN_PROGRESS') {
     const winner_id = winStatus === 'WHITE_WINS' ? game.white_player_id : game.black_player_id;
-    await supabase.from('games').update({
+    const { error: gameUpdateError } = await supabase.from('games').update({
       status: 'finished',
       winner_id,
       ended_at: new Date().toISOString(),
     }).eq('id', game_id);
+    if (gameUpdateError) {
+      console.error('[move] Failed to update game status:', gameUpdateError.message);
+    }
   }
 
   // 11. Return success response

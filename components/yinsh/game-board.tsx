@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import {
   YinshBoard,
@@ -15,6 +15,16 @@ import {
 // ---------------------------------------------------------------------------
 
 type UIMode = { type: 'idle' } | { type: 'ring_selected'; from: CubeCoord };
+
+const btnStyle = (bg: string): React.CSSProperties => ({
+  background: bg,
+  color: '#fff',
+  border: 'none',
+  borderRadius: 4,
+  padding: '3px 10px',
+  cursor: 'pointer',
+  fontSize: 13,
+});
 
 // ---------------------------------------------------------------------------
 // Coordinate math (pointy-top hex grid)
@@ -189,6 +199,8 @@ export default function GameBoard({
   const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
   const [uiMode, setUiMode] = useState<UIMode>({ type: 'idle' });
   const [hoveredCell, setHoveredCell] = useState<CubeCoord | null>(null);
+  const [confirmResign, setConfirmResign] = useState(false);
+  const [resignError, setResignError] = useState<string | null>(null);
   const boardRef = useRef<YinshBoard | null>(null);
   const submittingRef = useRef(false);
 
@@ -255,6 +267,22 @@ export default function GameBoard({
     if (!res.ok) await loadBoard();
   }
 
+  async function resign() {
+    setResignError(null);
+    const res = await fetch('/api/game/resign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ game_id: gameId }),
+    });
+    setConfirmResign(false);
+    if (res.ok) {
+      await loadBoard();
+    } else {
+      const body = await res.json().catch(() => ({}));
+      setResignError(body.error ?? 'Resign failed — please try again.');
+    }
+  }
+
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
@@ -289,57 +317,6 @@ export default function GameBoard({
     return () => clearInterval(id);
   }, [currentPlayer, phase, userColor, loadBoard]);
 
-  function handleCellClick(cell: CubeCoord) {
-    if (!snapshot) return;
-    if (snapshot.currentPlayer !== userColor) return;
-
-    const key = cubeKey(cell);
-    const content = snapshot.cells[key];
-
-    if (snapshot.phase === 'SETUP') {
-      if (!content) submitMove('place_ring', coordToAxial(cell));
-      return;
-    }
-
-    if (snapshot.phase === 'MAIN') {
-      const myRing = userColor === 'WHITE' ? 'WHITE_RING' : 'BLACK_RING';
-      if (uiMode.type === 'idle') {
-        if (content === myRing) setUiMode({ type: 'ring_selected', from: cell });
-      } else {
-        const fromKey = cubeKey(uiMode.from);
-        if (fromKey === key) {
-          setUiMode({ type: 'idle' });
-          return;
-        }
-        const validDests = computeValidDestinations(snapshot.cells, uiMode.from, userColor);
-        if (validDests.some(d => cubeKey(d) === key)) {
-          submitMove('move_ring', coordToAxial(uiMode.from), coordToAxial(cell));
-        } else if (content === myRing) {
-          setUiMode({ type: 'ring_selected', from: cell });
-        } else {
-          setUiMode({ type: 'idle' });
-        }
-      }
-      return;
-    }
-
-    if (snapshot.phase === 'REMOVE_ROW') {
-      for (const [from, to] of snapshot.rows) {
-        if (rowCells(from, to).some(c => cubeKey(c) === key)) {
-          submitMove('remove_row', coordToAxial(from), coordToAxial(to));
-          return;
-        }
-      }
-      return;
-    }
-
-    if (snapshot.phase === 'REMOVE_RING') {
-      const myRing = userColor === 'WHITE' ? 'WHITE_RING' : 'BLACK_RING';
-      if (content === myRing) submitMove('remove_ring', coordToAxial(cell));
-      return;
-    }
-  }
-
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
@@ -358,9 +335,27 @@ export default function GameBoard({
       : [];
   const validDestSet = new Set(validDests.map(cubeKey));
 
-  const rowHighlightSet = new Set<string>();
-  for (const [from, to] of snapshot.rows) {
-    for (const c of rowCells(from, to)) rowHighlightSet.add(cubeKey(c));
+  // One representative cell per row (middle preferred; fall back outward to avoid collisions)
+  const rowRepresentatives = new Map<string, number>(); // cubeKey → rowIndex
+  if (snapshot.phase === 'REMOVE_ROW') {
+    for (let i = 0; i < snapshot.rows.length; i++) {
+      const cells = rowCells(snapshot.rows[i][0], snapshot.rows[i][1]);
+      for (const idx of [2, 1, 3, 0, 4]) {
+        const k = cubeKey(cells[idx]);
+        if (!rowRepresentatives.has(k)) { rowRepresentatives.set(k, i); break; }
+      }
+    }
+  }
+
+  // Full cell set for the row whose representative is currently hovered
+  const hoveredRowCellSet = new Set<string>();
+  if (hoveredCell) {
+    const hovIdx = rowRepresentatives.get(cubeKey(hoveredCell));
+    if (hovIdx !== undefined) {
+      for (const c of rowCells(snapshot.rows[hovIdx][0], snapshot.rows[hovIdx][1])) {
+        hoveredRowCellSet.add(cubeKey(c));
+      }
+    }
   }
 
   const isMyTurn = snapshot.currentPlayer === userColor;
@@ -369,6 +364,50 @@ export default function GameBoard({
     snapshot.phase === 'FINISHED'
       ? snapshot.score.white >= 3 ? 'White' : 'Black'
       : null;
+
+  const handleCellClick = (cell: CubeCoord) => {
+    if (snapshot.currentPlayer !== userColor) return;
+
+    const key = cubeKey(cell);
+    const content = snapshot.cells[key];
+
+    if (snapshot.phase === 'SETUP') {
+      if (!content) submitMove('place_ring', coordToAxial(cell));
+      return;
+    }
+
+    if (snapshot.phase === 'MAIN') {
+      if (uiMode.type === 'idle') {
+        if (content === myRing) setUiMode({ type: 'ring_selected', from: cell });
+      } else {
+        const fromKey = cubeKey(uiMode.from);
+        if (fromKey === key) { setUiMode({ type: 'idle' }); return; }
+        const validDests = computeValidDestinations(snapshot.cells, uiMode.from, userColor);
+        if (validDests.some(d => cubeKey(d) === key)) {
+          submitMove('move_ring', coordToAxial(uiMode.from), coordToAxial(cell));
+        } else if (content === myRing) {
+          setUiMode({ type: 'ring_selected', from: cell });
+        } else {
+          setUiMode({ type: 'idle' });
+        }
+      }
+      return;
+    }
+
+    if (snapshot.phase === 'REMOVE_ROW') {
+      const rowIdx = rowRepresentatives.get(key);
+      if (rowIdx !== undefined) {
+        const [from, to] = snapshot.rows[rowIdx];
+        submitMove('remove_row', coordToAxial(from), coordToAxial(to));
+      }
+      return;
+    }
+
+    if (snapshot.phase === 'REMOVE_RING') {
+      if (content === myRing) submitMove('remove_ring', coordToAxial(cell));
+      return;
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
@@ -405,6 +444,24 @@ export default function GameBoard({
             : `Opponent's turn (${snapshot.currentPlayer})`}
       </div>
 
+      {/* Resign */}
+      {!winner && (
+        <div style={{ fontFamily: 'sans-serif', fontSize: 13, textAlign: 'center' }}>
+          {confirmResign ? (
+            <span>
+              Resign?{' '}
+              <button onClick={resign} style={btnStyle('#c0392b')}>Yes, resign</button>{' '}
+              <button onClick={() => { setConfirmResign(false); setResignError(null); }} style={btnStyle('#555')}>Cancel</button>
+            </span>
+          ) : (
+            <button onClick={() => setConfirmResign(true)} style={btnStyle('#555')}>Resign</button>
+          )}
+          {resignError && (
+            <div style={{ color: '#e74c3c', marginTop: 4 }}>{resignError}</div>
+          )}
+        </div>
+      )}
+
       {/* SVG board */}
       <div style={{ position: 'relative' }}>
         <svg
@@ -433,8 +490,9 @@ export default function GameBoard({
             const key = cubeKey(cell);
             const { x, y } = hexToPixel(cell.q, cell.r);
             const content = snapshot.cells[key];
-            const isRowHL = rowHighlightSet.has(key);
-            const isValidDest = validDestSet.has(key);
+            const isRowRep     = rowRepresentatives.has(key);
+            const isHovRowCell = hoveredRowCellSet.has(key);
+            const isValidDest  = validDestSet.has(key);
             const isSelected =
               uiMode.type === 'ring_selected' && cubeKey(uiMode.from) === key;
             const isHovered = hoveredCell !== null && cubeKey(hoveredCell) === key;
@@ -449,9 +507,13 @@ export default function GameBoard({
               >
                 {/* 0. Transparent hit area */}
                 <circle cx={x} cy={y} r={33} fill="transparent" />
-                {/* 1. Row highlight */}
-                {isRowHL && (
+                {/* 1a. Hovered-row preview — full row lights up when hovering its representative */}
+                {isHovRowCell && (
                   <circle cx={x} cy={y} r={20} fill="rgba(251,191,36,0.35)" />
+                )}
+                {/* 1b. Representative marker — amber ring to show "click me to remove this row" */}
+                {isRowRep && !isHovRowCell && (
+                  <circle cx={x} cy={y} r={20} fill="none" stroke="#f59e0b" strokeWidth={2.5} opacity={0.8} />
                 )}
                 {/* 2. Selection ring */}
                 {isSelected && (
