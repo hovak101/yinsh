@@ -21,6 +21,7 @@ export function SignUpForm({
   ...props
 }: React.ComponentPropsWithoutRef<"div">) {
   const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -39,11 +40,29 @@ export function SignUpForm({
       return;
     }
 
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+      setError("Username must be 3–20 characters and contain only letters, numbers, or underscores");
+      setIsLoading(false);
+      return;
+    }
+
     try {
+      const { data: existing } = await supabase
+        .from("user_info")
+        .select("id")
+        .ilike("username", username)
+        .maybeSingle();
+      if (existing) {
+        setError("Username already taken");
+        setIsLoading(false);
+        return;
+      }
+
       const { error } = await supabase.auth.signUp({
         email,
         password,
         options: {
+          data: { username },
           emailRedirectTo: `${window.location.origin}/home`,
         },
       });
@@ -75,6 +94,17 @@ export function SignUpForm({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="username">Username</Label>
+                <Input
+                  id="username"
+                  type="text"
+                  placeholder="your_username"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                 />
               </div>
               <div className="grid gap-2">
