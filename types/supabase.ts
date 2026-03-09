@@ -14,6 +14,24 @@ export type Database = {
   }
   public: {
     Tables: {
+      friends: {
+        Row: {
+          created_at: string
+          friend_a: string
+          friend_b: string
+        }
+        Insert: {
+          created_at?: string
+          friend_a: string
+          friend_b: string
+        }
+        Update: {
+          created_at?: string
+          friend_a?: string
+          friend_b?: string
+        }
+        Relationships: []
+      }
       game_actions: {
         Row: {
           action_type: string
@@ -102,7 +120,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_email_by_username: { Args: { p_username: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
