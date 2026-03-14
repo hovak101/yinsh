@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export default function CreateGamePage() {
+function CreateGameForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const opponentIdParam = searchParams.get('opponent_id') ?? '';
@@ -114,5 +114,13 @@ export default function CreateGamePage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function CreateGamePage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading...</p>}>
+      <CreateGameForm />
+    </Suspense>
   );
 }
