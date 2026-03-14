@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Play } from 'lucide-react';
+import { Play, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface Friend {
@@ -15,20 +15,27 @@ interface FriendListProps {
 
 export default function FriendList({ friends }: FriendListProps) {
   if (friends.length === 0) {
-    return <p className="text-muted-foreground">No friends yet.</p>;
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-8">
+        <Users className="h-8 w-8 text-muted-foreground opacity-50" />
+        <p className="text-sm font-medium tracking-tight text-muted-foreground">No friends yet.</p>
+      </div>
+    );
   }
 
   return (
-    <div className="grid grid-cols-[1fr_auto] gap-y-2">
+    <div className="border border-border rounded-lg p-2 max-h-80 overflow-y-auto flex flex-col gap-1">
       {friends.map(friend => (
-        <>
-          <span key={`name-${friend.id}`} className="self-center">{friend.username}</span>
-          <Button key={`btn-${friend.id}`} variant="ghost" size="icon" asChild>
+        <div key={friend.id} className="flex items-center justify-between gap-4 px-3 py-2 rounded-lg hover:bg-secondary/60 transition-colors">
+          <Link href={`/profile/${friend.id}`} className="font-semibold tracking-tight text-foreground hover:text-primary transition-colors truncate">
+            {friend.username}
+          </Link>
+          <Button variant="default" size="icon" asChild className="rounded-full h-8 w-8 hover:scale-110 transition-transform shadow-md flex-shrink-0">
             <Link href={`/game/create?opponent_id=${friend.id}&opponent_username=${encodeURIComponent(friend.username)}`}>
               <Play className="h-4 w-4" />
             </Link>
           </Button>
-        </>
+        </div>
       ))}
     </div>
   );

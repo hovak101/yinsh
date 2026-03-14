@@ -30,7 +30,6 @@ export default async function FriendsPage() {
 
   return (
     <main style={{ padding: '2rem', maxWidth: '480px', margin: '0 auto' }}>
-      <h1>Friends</h1>
       <FriendList friends={friends} />
     </main>
   );

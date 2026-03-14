@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 export default function CreateGamePage() {
   const router = useRouter();
@@ -42,61 +44,75 @@ export default function CreateGamePage() {
   }
 
   return (
-    <main style={{ padding: '2rem', maxWidth: '480px', margin: '0 auto' }}>
-      <h1>Create Game</h1>
-      {opponentUsername && (
-        <p style={{ marginBottom: '1rem' }}>
-          Playing against: <strong>{opponentUsername}</strong>
-        </p>
-      )}
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        {!opponentUsername && (
-          <div>
-            <label htmlFor="opponent-id">Opponent User ID</label>
-            <br />
-            <input
-              id="opponent-id"
-              type="text"
-              value={opponentId}
-              onChange={e => setOpponentId(e.target.value)}
-              required
-              placeholder="Paste opponent's UUID"
-              style={{ width: '100%', marginTop: '0.25rem' }}
-            />
+    <main className="px-8 py-10 mx-auto">
+      <div
+        className="mx-auto w-full max-w-md mt-6"
+        style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+      >
+        <div
+          className="bg-border p-[2px]"
+          style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+        >
+          <div
+            className="bg-background"
+            style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
+          >
+            <div className="px-10 pt-16 pb-16 space-y-5">
+              {opponentUsername && (
+                <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                  Opponent: <strong className="text-foreground">{opponentUsername}</strong>
+                </h1>
+              )}
+
+              <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+                {!opponentUsername && (
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="opponent-id" className="text-sm font-medium text-foreground">
+                      Opponent User ID
+                    </label>
+                    <Input
+                      id="opponent-id"
+                      type="text"
+                      value={opponentId}
+                      onChange={e => setOpponentId(e.target.value)}
+                      required
+                      placeholder="Paste opponent's UUID"
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-foreground">You Play:</span>
+                  <div className="flex gap-3">
+                    <Button
+                      type="button"
+                      variant={myColor === 'white' ? 'default' : 'outline'}
+                      className="rounded-full flex-1"
+                      onClick={() => setMyColor('white')}
+                    >
+                      White
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={myColor === 'black' ? 'default' : 'outline'}
+                      className="rounded-full flex-1"
+                      onClick={() => setMyColor('black')}
+                    >
+                      Black
+                    </Button>
+                  </div>
+                </div>
+
+                {error && <p className="text-sm text-destructive font-medium">{error}</p>}
+
+                <Button type="submit" disabled={loading} className="w-full rounded-full">
+                  {loading ? 'Creating…' : 'Create Game'}
+                </Button>
+              </form>
+            </div>
           </div>
-        )}
-
-        <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
-          <legend>My color</legend>
-          <label>
-            <input
-              type="radio"
-              name="color"
-              value="white"
-              checked={myColor === 'white'}
-              onChange={() => setMyColor('white')}
-            />
-            {' '}I play White
-          </label>
-          <br />
-          <label>
-            <input
-              type="radio"
-              name="color"
-              value="black"
-              checked={myColor === 'black'}
-              onChange={() => setMyColor('black')}
-            />
-            {' '}I play Black
-          </label>
-        </fieldset>
-
-        {error && <p style={{ color: 'red' }}>{error}</p>}
-
-        <button type="submit" disabled={loading}>
-          {loading ? 'Creating…' : 'Create Game'}
-        </button>
-      </form>
+        </div>
+      </div>
     </main>
   );
 }

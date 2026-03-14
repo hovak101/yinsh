@@ -17,11 +17,11 @@ export default async function HomePage() {
           <BookUser /> Friends
         </Link>
       </Button>
-      <Button asChild>
+      {/* <Button asChild>
         <Link href="/game/create">
           <Handshake /> Play A Friend
         </Link>
-      </Button>
+      </Button> */}
     </div>
   );
 }
