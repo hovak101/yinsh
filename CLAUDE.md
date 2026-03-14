@@ -31,6 +31,7 @@ Search to search for players
     - NEVER use `getServerSideProps` or `getStaticProps`. 
     - Use React Server Components by default. Only use `"use client"` when hooks or interactivity are required.
     - When in doubt about routing, data fetching, or server actions, fetch and read: https://nextjs.org/docs/app 
+    - the file for handling auth routing and stuff is called proxy.ts, not middleware.ts
 
 2) Tailwind CSS (v3.4) & Styling
     - We use Tailwind CSS v3.4.
@@ -45,4 +46,12 @@ Search to search for players
         - finally, update types with `npx supabase gen types typescript --project-id xbrvpsjdcvjzwfafchnh > types/database.types.ts`
 
 4) Use modular components when you plan to build something and note them down in this file CLAUDE.md
-    - for example, when I ask you to revamp the chess board react component, I want you to make it such that the chess board component can be used for viewing a board history and for the interactive demo for the landing page, etc, and for the live game itself, etc.. 
+    - for example, when I ask you to revamp the chess board react component, I want you to make it such that the chess board component can be used for viewing a board history and for the interactive demo for the landing page, etc, and for the live game itself, etc..
+
+5) Realtime / Live Events
+    - Use Supabase Realtime `postgres_changes` for all live features (friend requests, game invites, game moves, etc.).
+    - Tables that need live updates must be added to the `supabase_realtime` publication via migration (`ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."<table>";`).
+    - Pattern: Server component fetches initial data → passes to a client wrapper component → client wrapper subscribes to realtime channels and manages local state → passes state + callbacks down to presentational child components.
+    - Existing example: `components/yinsh/game-board.tsx` subscribes to `game_actions` INSERT events.
+    - Each realtime wrapper should subscribe on mount and clean up via `supabase.removeChannel(channel)` on unmount.
+    - Future live features (game invites, chat, etc.) should follow this same pattern, adding `.on('postgres_changes', ...)` calls to existing or new channels as needed.

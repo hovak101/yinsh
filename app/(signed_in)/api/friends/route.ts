@@ -36,3 +36,31 @@ export async function GET() {
 
   return Response.json({ friends: userInfos ?? [] });
 }
+
+export async function DELETE(request: Request) {
+  const supabase = await createClient();
+
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { friend_id } = await request.json();
+  if (!friend_id || typeof friend_id !== 'string') {
+    return Response.json({ error: 'friend_id is required' }, { status: 400 });
+  }
+
+  const [friend_a, friend_b] = [user.id, friend_id].sort();
+
+  const { error } = await supabase
+    .from('friends')
+    .delete()
+    .eq('friend_a', friend_a)
+    .eq('friend_b', friend_b);
+
+  if (error) {
+    return Response.json({ error: error.message }, { status: 500 });
+  }
+
+  return Response.json({ success: true });
+}

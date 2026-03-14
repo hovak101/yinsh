@@ -1,6 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import FriendList from '@/components/friends/friend-list';
-import FriendRequests from '@/components/friends/friend-requests';
+import FriendsPageClient from '@/components/friends/friends-page-client';
 
 export default async function FriendsPage() {
   const supabase = await createClient();
@@ -74,10 +73,18 @@ export default async function FriendsPage() {
     }
   }
 
+  if (!user) {
+    return null;
+  }
+
   return (
     <main style={{ padding: '2rem', maxWidth: '480px', margin: '0 auto' }}>
-      <FriendRequests incoming={incoming} outgoing={outgoing} />
-      <FriendList friends={friends} />
+      <FriendsPageClient
+        userId={user.id}
+        initialFriends={friends}
+        initialIncoming={incoming}
+        initialOutgoing={outgoing}
+      />
     </main>
   );
 }

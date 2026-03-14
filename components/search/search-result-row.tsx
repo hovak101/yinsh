@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { UserPlus, Check, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -18,6 +18,10 @@ export interface SearchResult {
 export default function SearchResultRow({ result }: { result: SearchResult }) {
   const [relationship, setRelationship] = useState<Relationship>(result.relationship);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setRelationship(result.relationship);
+  }, [result.relationship]);
 
   async function sendRequest() {
     setLoading(true);

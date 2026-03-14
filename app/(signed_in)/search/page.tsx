@@ -4,12 +4,19 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useState, Suspense } from 'react';
 import { Search } from 'lucide-react';
 import SearchResultRow, { type SearchResult } from '@/components/search/search-result-row';
+import { createClient } from '@/lib/supabase/client';
 
 function SearchResults() {
   const searchParams = useSearchParams();
   const q = searchParams.get('q') ?? '';
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => setUserId(data.user?.id ?? null));
+  }, []);
 
   useEffect(() => {
     if (!q.trim()) {
@@ -23,6 +30,26 @@ function SearchResults() {
       .then(data => setResults(data.results ?? []))
       .finally(() => setLoading(false));
   }, [q]);
+
+  useEffect(() => {
+    if (!userId || results.length === 0) return;
+    const supabase = createClient();
+
+    const channel = supabase
+      .channel('search-friends')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friends' }, (payload) => {
+        const row = payload.new as { friend_a: string; friend_b: string };
+        const otherId = row.friend_a === userId ? row.friend_b : row.friend_b === userId ? row.friend_a : null;
+        if (!otherId) return;
+
+        setResults((prev) =>
+          prev.map((r) => r.id === otherId ? { ...r, relationship: 'friend' } : r)
+        );
+      })
+      .subscribe();
+
+    return () => { supabase.removeChannel(channel); };
+  }, [userId, results.length]);
 
   return (
     <div>

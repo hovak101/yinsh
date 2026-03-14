@@ -25,6 +25,19 @@ export default async function ProfilePage({ params }: Props) {
   const { data: { user } } = await supabase.auth.getUser();
   const isOwnProfile = user?.id === profile.id;
 
+  // Check if current user is friends with viewed user
+  let isFriend = false;
+  if (user && !isOwnProfile) {
+    const [a, b] = [user.id, profile.id].sort();
+    const { data: friendship } = await supabase
+      .from('friends')
+      .select('friend_a')
+      .eq('friend_a', a)
+      .eq('friend_b', b)
+      .maybeSingle();
+    isFriend = !!friendship;
+  }
+
   // Fetch the viewed user's friends
   const { data: friendships } = await supabase
     .from('friends')
@@ -51,6 +64,8 @@ export default async function ProfilePage({ params }: Props) {
       profile={profile}
       friends={friends}
       isOwnProfile={isOwnProfile}
+      isFriend={isFriend}
+      userId={user?.id ?? null}
     />
   );
 }

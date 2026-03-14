@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Camera, Pencil, X, Save, Users } from 'lucide-react';
+import { Camera, Pencil, X, Save, Users, UserMinus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -27,13 +27,118 @@ interface ProfileViewProps {
   profile: Profile;
   friends: Friend[];
   isOwnProfile: boolean;
+  isFriend: boolean;
+  userId: string | null;
 }
 
-export default function ProfileView({ profile, friends, isOwnProfile }: ProfileViewProps) {
+export default function ProfileView({ profile, friends, isOwnProfile, isFriend: initialIsFriend, userId }: ProfileViewProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [isFriend, setIsFriend] = useState(initialIsFriend);
+  const [removing, setRemoving] = useState(false);
+  const [friendsList, setFriendsList] = useState<Friend[]>(friends);
+
+  // Realtime subscription for isFriend toggle (current user ↔ viewed profile)
+  useEffect(() => {
+    if (!userId || isOwnProfile) return;
+
+    const supabase = createClient();
+    const [a, b] = [userId, profile.id].sort();
+
+    const channel = supabase
+      .channel(`profile-friend:${a}:${b}`)
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'friends' },
+        (payload) => {
+          const old = payload.old as { friend_a?: string; friend_b?: string };
+          if (old.friend_a === a && old.friend_b === b) {
+            setIsFriend(false);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'friends' },
+        (payload) => {
+          const row = payload.new as { friend_a: string; friend_b: string };
+          if (row.friend_a === a && row.friend_b === b) {
+            setIsFriend(true);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, profile.id, isOwnProfile]);
+
+  // Realtime subscription for the viewed profile's full friends list
+  useEffect(() => {
+    const supabase = createClient();
+
+    const channel = supabase
+      .channel(`profile-friends-list:${profile.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'friends' },
+        (payload) => {
+          const old = payload.old as { friend_a?: string; friend_b?: string };
+          if (old.friend_a === profile.id || old.friend_b === profile.id) {
+            const removedId = old.friend_a === profile.id ? old.friend_b : old.friend_a;
+            setFriendsList(prev => prev.filter(f => f.id !== removedId));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'friends' },
+        (payload) => {
+          const row = payload.new as { friend_a: string; friend_b: string };
+          if (row.friend_a === profile.id || row.friend_b === profile.id) {
+            const newFriendId = row.friend_a === profile.id ? row.friend_b : row.friend_a;
+            // Fetch the new friend's username
+            supabase
+              .from('user_info')
+              .select('id, username')
+              .eq('id', newFriendId)
+              .single()
+              .then(({ data }) => {
+                if (data) {
+                  setFriendsList(prev => {
+                    if (prev.some(f => f.id === data.id)) return prev;
+                    return [...prev, { id: data.id, username: data.username }];
+                  });
+                }
+              });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [profile.id]);
+
+  async function handleRemoveFriend() {
+    setRemoving(true);
+    setIsFriend(false); // optimistic
+
+    const res = await fetch('/api/friends', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ friend_id: profile.id }),
+    });
+
+    if (!res.ok) {
+      setIsFriend(true); // revert on error
+    }
+    setRemoving(false);
+  }
 
   const [displayName, setDisplayName] = useState(profile.display_name ?? '');
   const [bio, setBio] = useState(profile.bio ?? '');
@@ -191,6 +296,20 @@ export default function ProfileView({ profile, friends, isOwnProfile }: ProfileV
             )}
           </div>
         )}
+
+        {/* Remove Friend */}
+        {!isOwnProfile && isFriend && (
+          <div className="flex-shrink-0">
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={handleRemoveFriend}
+              disabled={removing}
+            >
+              <UserMinus className="h-4 w-4 mr-1" /> {removing ? 'Removing...' : 'Remove Friend'}
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Bio */}
@@ -217,13 +336,13 @@ export default function ProfileView({ profile, friends, isOwnProfile }: ProfileV
       {/* Friends */}
       <div>
         <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
-          <Users className="h-4 w-4" /> Friends ({friends.length})
+          <Users className="h-4 w-4" /> Friends ({friendsList.length})
         </h2>
-        {friends.length === 0 ? (
+        {friendsList.length === 0 ? (
           <p className="text-sm text-muted-foreground">No friends yet.</p>
         ) : (
           <div className="border border-border rounded-lg p-2 max-h-60 overflow-y-auto flex flex-col gap-1">
-            {friends.map(friend => (
+            {friendsList.map(friend => (
               <Link
                 key={friend.id}
                 href={`/member/${friend.username}`}
