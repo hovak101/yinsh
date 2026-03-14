@@ -3,6 +3,7 @@ import { AuthButton } from "@/components/auth-button";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { hasEnvVars } from "@/lib/utils";
 import Link from "next/link";
+import SearchBar from "@/components/search/search-bar";
 import { Suspense } from "react";
 
 export default function HomeLayout({
@@ -18,6 +19,7 @@ export default function HomeLayout({
             <div className="flex gap-5 items-center font-semibold">
               <Link href={"/home"}>Yinsh</Link>
             </div>
+            <SearchBar />
             {!hasEnvVars ? (
               <EnvVarWarning />
             ) : (

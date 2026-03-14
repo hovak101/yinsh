@@ -19,7 +19,9 @@ export async function AuthButton() {
 
   return user ? (
     <div className="flex items-center gap-4">
-      Hey, {userInfo?.username}!
+      <Link href={`/member/${userInfo?.username}`} className="hover:text-primary transition-colors">
+        Hey, {userInfo?.username}!
+      </Link>
       <LogoutButton />
     </div>
   ) : (

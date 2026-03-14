@@ -24,10 +24,14 @@ export default function FriendList({ friends }: FriendListProps) {
   }
 
   return (
-    <div className="border border-border rounded-lg p-2 max-h-80 overflow-y-auto flex flex-col gap-1">
+    <div>
+      <h2 className="text-sm font-bold tracking-tight mb-2 text-muted-foreground uppercase">
+        Friends ({friends.length})
+      </h2>
+      <div className="border border-border rounded-lg p-2 max-h-80 overflow-y-auto flex flex-col gap-1">
       {friends.map(friend => (
         <div key={friend.id} className="flex items-center justify-between gap-4 px-3 py-2 rounded-lg hover:bg-secondary/60 transition-colors">
-          <Link href={`/profile/${friend.id}`} className="font-semibold tracking-tight text-foreground hover:text-primary transition-colors truncate">
+          <Link href={`/member/${friend.username}`} className="font-semibold tracking-tight text-foreground hover:text-primary transition-colors truncate">
             {friend.username}
           </Link>
           <Button variant="default" size="icon" asChild className="rounded-full h-8 w-8 hover:scale-110 transition-transform shadow-md flex-shrink-0">
@@ -37,6 +41,7 @@ export default function FriendList({ friends }: FriendListProps) {
           </Button>
         </div>
       ))}
+      </div>
     </div>
   );
 }
