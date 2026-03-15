@@ -4,203 +4,37 @@ import { createClient } from '@/lib/supabase/client';
 import {
   YinshBoard,
   axialToCube,
-  cubeToAxial,
   BoardSnapshot,
   CubeCoord,
   PlayerColor,
 } from '@/lib/yinsh/YinshBoard';
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-type UIMode = { type: 'idle' } | { type: 'ring_selected'; from: CubeCoord };
-
-const btnStyle = (bg: string): React.CSSProperties => ({
-  background: bg,
-  color: '#fff',
-  border: 'none',
-  borderRadius: 4,
-  padding: '3px 10px',
-  cursor: 'pointer',
-  fontSize: 13,
-});
-
-// ---------------------------------------------------------------------------
-// Coordinate math (pointy-top hex grid)
-// ---------------------------------------------------------------------------
-
-const HEX_SIZE = 44;
-const SQRT3 = Math.sqrt(3);
-
-function hexToPixel(q: number, r: number): { x: number; y: number } {
-  return {
-    x: HEX_SIZE * (SQRT3 * q + (SQRT3 / 2) * r),
-    y: HEX_SIZE * 1.5 * r,
-  };
-}
-
-function cubeKey(c: CubeCoord): string {
-  return `${c.q},${c.r},${c.s}`;
-}
-
-function coordToAxial(c: CubeCoord): string {
-  return `${cubeToAxial(c).q},${cubeToAxial(c).r}`;
-}
-
-// ---------------------------------------------------------------------------
-// Board geometry (computed once at module level)
-// ---------------------------------------------------------------------------
-
-const VALID_CELLS = ((): CubeCoord[] => {
-  const cells: CubeCoord[] = [];
-  for (let q = -5; q <= 5; q++) {
-    for (let r = -5; r <= 5; r++) {
-      const s = -q - r;
-      if (Math.abs(s) > 5) continue;
-      const count5 =
-        (Math.abs(q) === 5 ? 1 : 0) +
-        (Math.abs(r) === 5 ? 1 : 0) +
-        (Math.abs(s) === 5 ? 1 : 0);
-      if (count5 < 2) cells.push({ q, r, s });
-    }
-  }
-  return cells;
-})();
-
-const VALID_SET = new Set(VALID_CELLS.map(cubeKey));
-
-const POS_DIRS: CubeCoord[] = [
-  { q: 1, r: -1, s: 0 },
-  { q: 1, r: 0, s: -1 },
-  { q: 0, r: 1, s: -1 },
-];
-
-const GRID_LINES = ((): [CubeCoord, CubeCoord][] => {
-  const lines: [CubeCoord, CubeCoord][] = [];
-  for (const c of VALID_CELLS) {
-    for (const d of POS_DIRS) {
-      const n = { q: c.q + d.q, r: c.r + d.r, s: c.s + d.s };
-      if (VALID_SET.has(cubeKey(n))) lines.push([c, n]);
-    }
-  }
-  return lines;
-})();
-
-// ---------------------------------------------------------------------------
-// Pure helpers
-// ---------------------------------------------------------------------------
-
-/** All 5 cells of a row from `from` to `to`. */
-function rowCells(from: CubeCoord, to: CubeCoord): CubeCoord[] {
-  const dq = to.q - from.q, dr = to.r - from.r, ds = to.s - from.s;
-  const steps = Math.max(Math.abs(dq), Math.abs(dr), Math.abs(ds));
-  const dirQ = dq / steps, dirR = dr / steps, dirS = ds / steps;
-  const cells: CubeCoord[] = [];
-  for (let i = 0; i <= steps; i++) {
-    cells.push({ q: from.q + i * dirQ, r: from.r + i * dirR, s: from.s + i * dirS });
-  }
-  return cells;
-}
-
-/**
- * Compute legal ring-move destinations from `from` without mutating board state.
- * Replicates the path-walking logic of YinshBoard.attemptMove.
- */
-function computeValidDestinations(
-  cells: Record<string, string>,
-  from: CubeCoord,
-  player: PlayerColor,
-): CubeCoord[] {
-  const ringContent = player === 'WHITE' ? 'WHITE_RING' : 'BLACK_RING';
-  const fromKey = cubeKey(from);
-  if (cells[fromKey] !== ringContent) return [];
-
-  const results: CubeCoord[] = [];
-
-  for (const to of VALID_CELLS) {
-    const toKey = cubeKey(to);
-    if (fromKey === toKey) continue;
-    if (cells[toKey]) continue; // destination occupied
-
-    // Must be straight line (one of dq, dr, ds is zero)
-    const dq = to.q - from.q, dr = to.r - from.r, ds = to.s - from.s;
-    if (dq !== 0 && dr !== 0 && ds !== 0) continue;
-
-    const steps = Math.max(Math.abs(dq), Math.abs(dr), Math.abs(ds));
-    const dirQ = dq / steps, dirR = dr / steps, dirS = ds / steps;
-
-    let blocked = false;
-    let state: 'empty_before' | 'markers' = 'empty_before';
-    let curQ = from.q + dirQ, curR = from.r + dirR, curS = from.s + dirS;
-
-    while (curQ !== to.q || curR !== to.r || curS !== to.s) {
-      const content = cells[`${curQ},${curR},${curS}`];
-      if (content === 'WHITE_RING' || content === 'BLACK_RING') {
-        blocked = true;
-        break;
-      }
-      if (content === 'WHITE_MARKER' || content === 'BLACK_MARKER') {
-        state = 'markers';
-      } else {
-        if (state === 'markers') {
-          // First empty cell after marker run — ring must stop here, so `to` is invalid
-          blocked = true;
-          break;
-        }
-      }
-      curQ += dirQ; curR += dirR; curS += dirS;
-    }
-
-    if (!blocked) results.push(to);
-  }
-
-  return results;
-}
-
-// ---------------------------------------------------------------------------
-// SVG piece components
-// ---------------------------------------------------------------------------
-
-function Ring({ x, y, color }: { x: number; y: number; color: 'WHITE' | 'BLACK' }) {
-  return (
-    <circle
-      cx={x} cy={y} r={15}
-      fill="none"
-      stroke={color === 'WHITE' ? '#f0ede8' : '#1a1a1a'}
-      strokeWidth={5}
-    />
-  );
-}
-
-function Marker({ x, y, color }: { x: number; y: number; color: 'WHITE' | 'BLACK' }) {
-  return (
-    <circle
-      cx={x} cy={y} r={13}
-      fill={color === 'WHITE' ? '#f0ede8' : '#1a1a1a'}
-      stroke={color === 'WHITE' ? '#ccc' : '#444'}
-      strokeWidth={1}
-      style={{ transition: 'fill 0.25s ease-in-out' }}
-    />
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Main component
-// ---------------------------------------------------------------------------
+import {
+  cubeKey,
+  coordToAxial,
+  computeValidDestinations,
+  rowCells,
+  cubeToNotation,
+  axialToNotation,
+} from '@/lib/yinsh/board-geometry';
+import { soundManager } from '@/lib/sounds';
+import YinshBoardSVG, { UIMode, LastMove } from './yinsh-board-svg';
+import GameSidePanel, { PlayerInfo, HistoryEntry } from './game-side-panel';
 
 export default function GameBoard({
   gameId,
   userColor,
+  players,
 }: {
   gameId: number;
   userColor: PlayerColor;
+  players: { white: PlayerInfo; black: PlayerInfo };
 }) {
   const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
   const [uiMode, setUiMode] = useState<UIMode>({ type: 'idle' });
   const [hoveredCell, setHoveredCell] = useState<CubeCoord | null>(null);
-  const [confirmResign, setConfirmResign] = useState(false);
+  const [lastMove, setLastMove] = useState<LastMove>(null);
   const [resignError, setResignError] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const boardRef = useRef<YinshBoard | null>(null);
   const submittingRef = useRef(false);
 
@@ -213,6 +47,9 @@ export default function GameBoard({
       .order('sequence_number');
 
     const board = new YinshBoard();
+    let lastAction: LastMove = null;
+    const builtHistory: HistoryEntry[] = [];
+
     for (const row of data ?? []) {
       if (!row.coord_1) continue;
       const [q1, r1] = row.coord_1.split(',').map(Number);
@@ -221,15 +58,39 @@ export default function GameBoard({
         ? (() => { const [q2, r2] = row.coord_2!.split(',').map(Number); return axialToCube({ q: q2, r: r2 }); })()
         : null;
       const player = board.getState().currentPlayer;
+      const n1 = axialToNotation(row.coord_1);
+      const n2 = row.coord_2 ? axialToNotation(row.coord_2) : undefined;
       switch (row.action_type) {
-        case 'place_ring':  board.placeRing(c1, player); break;
-        case 'move_ring':   if (c2) board.attemptMove(c1, c2, player); break;
-        case 'remove_row':  if (c2) board.deleteRow(c1, c2, player); break;
-        case 'remove_ring': board.removeRing(c1, player); break;
+        case 'place_ring':
+          board.placeRing(c1, player);
+          lastAction = { type: 'place_ring', to: c1, player };
+          builtHistory.push({ player, actionType: 'place_ring', coord1: n1 });
+          break;
+        case 'move_ring':
+          if (c2) {
+            board.attemptMove(c1, c2, player);
+            lastAction = { type: 'move_ring', from: c1, to: c2, player };
+            builtHistory.push({ player, actionType: 'move_ring', coord1: n1, coord2: n2 });
+          }
+          break;
+        case 'remove_row':
+          if (c2) {
+            board.deleteRow(c1, c2, player);
+            lastAction = { type: 'remove_row', from: c1, to: c2, player };
+            builtHistory.push({ player, actionType: 'remove_row', coord1: n1, coord2: n2 });
+          }
+          break;
+        case 'remove_ring':
+          board.removeRing(c1, player);
+          lastAction = { type: 'remove_ring', from: c1, player };
+          builtHistory.push({ player, actionType: 'remove_ring', coord1: n1 });
+          break;
       }
     }
     boardRef.current = board;
     setSnapshot(board.getState());
+    setLastMove(lastAction);
+    setHistory(builtHistory);
   }, [gameId]);
 
   useEffect(() => { loadBoard(); }, [loadBoard]);
@@ -244,7 +105,16 @@ export default function GameBoard({
       ? (() => { const [q2, r2] = coord_2.split(',').map(Number); return axialToCube({ q: q2, r: r2 }); })()
       : null;
 
-    // 1. Apply optimistically — instant UI update
+    // Play sound
+    const soundMap: Record<string, 'place-ring' | 'move-ring' | 'remove-row' | 'remove-ring'> = {
+      place_ring: 'place-ring',
+      move_ring: 'move-ring',
+      remove_row: 'remove-row',
+      remove_ring: 'remove-ring',
+    };
+    soundManager.play(soundMap[action_type]);
+
+    // Apply optimistically
     switch (action_type) {
       case 'place_ring':  boardRef.current.placeRing(c1, player); break;
       case 'move_ring':   if (c2) boardRef.current.attemptMove(c1, c2, player); break;
@@ -254,7 +124,27 @@ export default function GameBoard({
     setSnapshot(boardRef.current.getState());
     setUiMode({ type: 'idle' });
 
-    // 2. Send to server
+    // Track last move
+    if (action_type === 'move_ring' && c2) {
+      setLastMove({ type: 'move_ring', from: c1, to: c2, player });
+    } else if (action_type === 'place_ring') {
+      setLastMove({ type: 'place_ring', to: c1, player });
+    } else {
+      setLastMove(null);
+    }
+
+    // Append to history
+    const n1 = axialToNotation(coord_1);
+    const n2 = coord_2 ? axialToNotation(coord_2) : undefined;
+    setHistory(prev => [...prev, { player, actionType: action_type, coord1: n1, coord2: n2 }]);
+
+    // Check game over
+    const state = boardRef.current.getState();
+    if (state.phase === 'FINISHED') {
+      soundManager.play('game-over');
+    }
+
+    // Send to server
     submittingRef.current = true;
     const res = await fetch('/api/game/move', {
       method: 'POST',
@@ -263,7 +153,6 @@ export default function GameBoard({
     });
     submittingRef.current = false;
 
-    // 3. On server rejection, reload authoritative state (rollback)
     if (!res.ok) await loadBoard();
   }
 
@@ -274,7 +163,6 @@ export default function GameBoard({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ game_id: gameId }),
     });
-    setConfirmResign(false);
     if (res.ok) {
       await loadBoard();
     } else {
@@ -283,6 +171,7 @@ export default function GameBoard({
     }
   }
 
+  // Realtime subscription
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
@@ -307,36 +196,33 @@ export default function GameBoard({
   const currentPlayer = snapshot?.currentPlayer ?? null;
   const phase = snapshot?.phase ?? null;
 
-  // Polling fallback — keeps opponent's view fresh every 3s
+  // Polling fallback
   useEffect(() => {
     if (!currentPlayer || phase === 'FINISHED') return;
-    if (currentPlayer === userColor) return; // it's my turn, no need to poll
+    if (currentPlayer === userColor) return;
     const id = setInterval(() => {
       if (!submittingRef.current) loadBoard();
     }, 3000);
     return () => clearInterval(id);
   }, [currentPlayer, phase, userColor, loadBoard]);
 
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
-
+  // Loading state
   if (!snapshot) {
     return (
-      <div style={{ color: '#a08060', fontFamily: 'sans-serif', padding: 40 }}>
-        Loading board…
+      <div className="fixed inset-0 z-50 bg-background flex items-center justify-center h-screen">
+        <div className="text-muted-foreground animate-pulse">Loading board...</div>
       </div>
     );
   }
 
+  // Computed values
   const validDests =
     uiMode.type === 'ring_selected'
       ? computeValidDestinations(snapshot.cells, uiMode.from, userColor)
       : [];
   const validDestSet = new Set(validDests.map(cubeKey));
 
-  // One representative cell per row (middle preferred; fall back outward to avoid collisions)
-  const rowRepresentatives = new Map<string, number>(); // cubeKey → rowIndex
+  const rowRepresentatives = new Map<string, number>();
   if (snapshot.phase === 'REMOVE_ROW') {
     for (let i = 0; i < snapshot.rows.length; i++) {
       const cells = rowCells(snapshot.rows[i][0], snapshot.rows[i][1]);
@@ -347,7 +233,6 @@ export default function GameBoard({
     }
   }
 
-  // Full cell set for the row whose representative is currently hovered
   const hoveredRowCellSet = new Set<string>();
   if (hoveredCell) {
     const hovIdx = rowRepresentatives.get(cubeKey(hoveredCell));
@@ -378,14 +263,18 @@ export default function GameBoard({
 
     if (snapshot.phase === 'MAIN') {
       if (uiMode.type === 'idle') {
-        if (content === myRing) setUiMode({ type: 'ring_selected', from: cell });
+        if (content === myRing) {
+          soundManager.play('select-ring');
+          setUiMode({ type: 'ring_selected', from: cell });
+        }
       } else {
         const fromKey = cubeKey(uiMode.from);
         if (fromKey === key) { setUiMode({ type: 'idle' }); return; }
-        const validDests = computeValidDestinations(snapshot.cells, uiMode.from, userColor);
-        if (validDests.some(d => cubeKey(d) === key)) {
+        const dests = computeValidDestinations(snapshot.cells, uiMode.from, userColor);
+        if (dests.some(d => cubeKey(d) === key)) {
           submitMove('move_ring', coordToAxial(uiMode.from), coordToAxial(cell));
         } else if (content === myRing) {
+          soundManager.play('select-ring');
           setUiMode({ type: 'ring_selected', from: cell });
         } else {
           setUiMode({ type: 'idle' });
@@ -410,175 +299,33 @@ export default function GameBoard({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-      {/* Score HUD */}
-      <div
-        style={{
-          display: 'flex',
-          gap: 32,
-          color: '#a08060',
-          fontFamily: 'sans-serif',
-          fontSize: 16,
-          background: '#1a1510',
-          padding: '8px 24px',
-          borderRadius: 8,
-        }}
-      >
-        <span>White: {snapshot.score.white}/3</span>
-        <span>{snapshot.phase}</span>
-        <span>Black: {snapshot.score.black}/3</span>
+    <div className="fixed inset-0 z-50 bg-background flex items-center justify-start h-screen py-4">
+      <div className="ml-4 shrink-0 h-full self-stretch">
+      <GameSidePanel
+        players={players}
+        snapshot={snapshot}
+        userColor={userColor}
+        isMyTurn={isMyTurn}
+        winner={winner}
+        onResign={resign}
+        resignError={resignError}
+        history={history}
+      />
       </div>
-
-      {/* Turn indicator */}
-      <div
-        style={{
-          color: isMyTurn ? '#f59e0b' : '#666',
-          fontFamily: 'sans-serif',
-          fontSize: 14,
-        }}
-      >
-        {winner
-          ? `Game Over — ${winner} wins!`
-          : isMyTurn
-            ? `Your turn (${userColor})`
-            : `Opponent's turn (${snapshot.currentPlayer})`}
-      </div>
-
-      {/* Resign */}
-      {!winner && (
-        <div style={{ fontFamily: 'sans-serif', fontSize: 13, textAlign: 'center' }}>
-          {confirmResign ? (
-            <span>
-              Resign?{' '}
-              <button onClick={resign} style={btnStyle('#c0392b')}>Yes, resign</button>{' '}
-              <button onClick={() => { setConfirmResign(false); setResignError(null); }} style={btnStyle('#555')}>Cancel</button>
-            </span>
-          ) : (
-            <button onClick={() => setConfirmResign(true)} style={btnStyle('#555')}>Resign</button>
-          )}
-          {resignError && (
-            <div style={{ color: '#e74c3c', marginTop: 4 }}>{resignError}</div>
-          )}
-        </div>
-      )}
-
-      {/* SVG board */}
-      <div style={{ position: 'relative' }}>
-        <svg
-          viewBox="-420 -360 840 720"
-          width={1050}
-          height={900}
-          style={{ borderRadius: 12 }}
-        >
-          {/* Grid lines */}
-          {GRID_LINES.map(([a, b], i) => {
-            const pa = hexToPixel(a.q, a.r);
-            const pb = hexToPixel(b.q, b.r);
-            return (
-              <line
-                key={i}
-                x1={pa.x} y1={pa.y}
-                x2={pb.x} y2={pb.y}
-                stroke="#8b7355"
-                strokeWidth={1}
-              />
-            );
-          })}
-
-          {/* Cells */}
-          {VALID_CELLS.map((cell) => {
-            const key = cubeKey(cell);
-            const { x, y } = hexToPixel(cell.q, cell.r);
-            const content = snapshot.cells[key];
-            const isRowRep     = rowRepresentatives.has(key);
-            const isHovRowCell = hoveredRowCellSet.has(key);
-            const isValidDest  = validDestSet.has(key);
-            const isSelected =
-              uiMode.type === 'ring_selected' && cubeKey(uiMode.from) === key;
-            const isHovered = hoveredCell !== null && cubeKey(hoveredCell) === key;
-
-            return (
-              <g
-                key={key}
-                onClick={() => handleCellClick(cell)}
-                onMouseEnter={() => setHoveredCell(cell)}
-                onMouseLeave={() => setHoveredCell(null)}
-                style={{ cursor: 'pointer' }}
-              >
-                {/* 0. Transparent hit area */}
-                <circle cx={x} cy={y} r={33} fill="transparent" />
-                {/* 1a. Hovered-row preview — full row lights up when hovering its representative */}
-                {isHovRowCell && (
-                  <circle cx={x} cy={y} r={20} fill="rgba(251,191,36,0.35)" />
-                )}
-                {/* 1b. Representative marker — amber ring to show "click me to remove this row" */}
-                {isRowRep && !isHovRowCell && (
-                  <circle cx={x} cy={y} r={20} fill="none" stroke="#f59e0b" strokeWidth={2.5} opacity={0.8} />
-                )}
-                {/* 2. Selection ring */}
-                {isSelected && (
-                  <circle cx={x} cy={y} r={22} fill="none" stroke="#f59e0b" strokeWidth={3} />
-                )}
-                {/* 3. SETUP: ghost ring preview on empty hovered cell (my turn) */}
-                {isHovered && isMyTurn && snapshot.phase === 'SETUP' && !content && (
-                  <circle cx={x} cy={y} r={15}
-                    fill="none"
-                    stroke={userColor === 'WHITE' ? '#f0ede8' : '#1a1a1a'}
-                    strokeWidth={5} opacity={0.45}
-                  />
-                )}
-                {/* 4. MAIN idle: highlight my ring on hover */}
-                {isHovered && isMyTurn && snapshot.phase === 'MAIN'
-                  && uiMode.type === 'idle' && content === myRing && (
-                  <circle cx={x} cy={y} r={22} fill="rgba(245,158,11,0.2)" />
-                )}
-                {/* 5. Valid-destination dot */}
-                {isValidDest && !content && (
-                  <circle cx={x} cy={y} r={8} fill="#f59e0b" opacity={0.7} />
-                )}
-                {/* 6. MAIN ring_selected: ghost ring at hovered valid destination */}
-                {isHovered && isValidDest && !content && (
-                  <circle cx={x} cy={y} r={15}
-                    fill="none"
-                    stroke={userColor === 'WHITE' ? '#f0ede8' : '#1a1a1a'}
-                    strokeWidth={5} opacity={0.45}
-                  />
-                )}
-                {/* 7. Intersection dot — only when empty */}
-                {!content && (
-                  <circle cx={x} cy={y} r={3} fill="#a08060" />
-                )}
-                {/* 8. Pieces */}
-                {content === 'WHITE_RING'   && <Ring   x={x} y={y} color="WHITE" />}
-                {content === 'BLACK_RING'   && <Ring   x={x} y={y} color="BLACK" />}
-                {content === 'WHITE_MARKER' && <Marker x={x} y={y} color="WHITE" />}
-                {content === 'BLACK_MARKER' && <Marker x={x} y={y} color="BLACK" />}
-              </g>
-            );
-          })}
-        </svg>
-
-        {/* Game-over overlay */}
-        {winner && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: 'rgba(0,0,0,0.7)',
-              borderRadius: 12,
-              color: '#f59e0b',
-              fontSize: 36,
-              fontWeight: 'bold',
-              fontFamily: 'sans-serif',
-            }}
-          >
-            {winner} Wins!
-          </div>
-        )}
-      </div>
+      <YinshBoardSVG
+        snapshot={snapshot}
+        validDestSet={validDestSet}
+        uiMode={uiMode}
+        lastMove={lastMove}
+        hoveredCell={hoveredCell}
+        userColor={userColor}
+        rowRepresentatives={rowRepresentatives}
+        hoveredRowCellSet={hoveredRowCellSet}
+        isMyTurn={isMyTurn}
+        winner={winner}
+        onCellClick={handleCellClick}
+        onCellHover={setHoveredCell}
+      />
     </div>
   );
 }

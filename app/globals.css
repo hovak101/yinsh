@@ -29,6 +29,11 @@
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
     --radius: 0.5rem;
+    --white-player: 40 30% 92%;
+    --black-player: 0 0% 15%;
+    --board-line: 30 20% 50%;
+    --move-highlight: 45 100% 60%;
+    --valid-move: 45 93% 58%;
   }
   .dark {
     --background: 0 0% 7%;
@@ -55,6 +60,11 @@
     --chart-3: 30 80% 55%;
     --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
+    --white-player: 40 25% 85%;
+    --black-player: 0 0% 20%;
+    --board-line: 240 20% 40%;
+    --move-highlight: 45 100% 55%;
+    --valid-move: 45 90% 50%;
   }
 }
 
