@@ -12,6 +12,9 @@ import {
   rowCells,
   BOARD_VIEWBOX,
   PIECE_SCALE,
+  BOARD_LINE_WIDTH,
+  INTERSECTION_DOT_SIZE,
+  SHOW_INTERSECTION_DOTS,
 } from '@/lib/yinsh/board-geometry';
 import { BoardDefs, Ring, Marker } from './pieces';
 
@@ -81,8 +84,9 @@ export default function YinshBoardSVG({
               x1={pa.x} y1={pa.y}
               x2={pb.x} y2={pb.y}
               stroke="hsl(var(--board-line))"
-              strokeWidth={0.8}
+              strokeWidth={BOARD_LINE_WIDTH}
               opacity={0.35}
+              vectorEffect="non-scaling-stroke"
             />
           );
         })}
@@ -99,6 +103,7 @@ export default function YinshBoardSVG({
               strokeWidth={1.5}
               opacity={0.25}
               strokeDasharray="5 4"
+              vectorEffect="non-scaling-stroke"
               markerEnd="url(#lastMoveArrow)"
             />
           );
@@ -115,6 +120,7 @@ export default function YinshBoardSVG({
               strokeWidth={2}
               strokeDasharray="4 3"
               opacity={0.4}
+              vectorEffect="non-scaling-stroke"
             />
           );
         })()}
@@ -227,8 +233,8 @@ export default function YinshBoardSVG({
               )}
 
               {/* Intersection dot */}
-              {!content && (
-                <circle cx={x} cy={y} r={2} fill="hsl(var(--board-line))" opacity={0.5} />
+              {SHOW_INTERSECTION_DOTS && !content && (
+                <circle cx={x} cy={y} r={INTERSECTION_DOT_SIZE} fill="hsl(var(--board-line))" opacity={0.5} />
               )}
 
               {/* Pieces */}

@@ -28,13 +28,9 @@ export function Ring({ x, y, color }: { x: number; y: number; color: 'WHITE' | '
   const stroke = color === 'WHITE'
     ? 'hsl(var(--white-player))'
     : 'hsl(var(--black-player))';
-  const highlight = color === 'WHITE'
-    ? 'hsl(40 30% 96%)'
-    : 'hsl(0 0% 28%)';
   return (
     <g filter="url(#pieceShadow)">
       <circle cx={x} cy={y} r={11 * PIECE_SCALE} fill="none" stroke={stroke} strokeWidth={4 * PIECE_SCALE} />
-      <circle cx={x} cy={y} r={13.5 * PIECE_SCALE} fill="none" stroke={highlight} strokeWidth={0.5 * PIECE_SCALE} opacity={0.5} />
     </g>
   );
 }
