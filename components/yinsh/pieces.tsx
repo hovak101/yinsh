@@ -14,12 +14,8 @@ export function BoardDefs() {
         markerWidth="4" markerHeight="4"
         orient="auto-start-reverse"
       >
-        <path d="M 0 0 L 10 5 L 0 10 z" fill="hsl(var(--move-highlight))" opacity="0.4" />
+        <path d="M 0 0 L 10 5 L 0 10 z" fill="hsl(var(--move-highlight))" opacity="0.75" />
       </marker>
-      <radialGradient id="boardBg" cx="50%" cy="50%" r="60%">
-        <stop offset="0%" stopColor="hsl(var(--card))" />
-        <stop offset="100%" stopColor="hsl(var(--background))" />
-      </radialGradient>
     </defs>
   );
 }

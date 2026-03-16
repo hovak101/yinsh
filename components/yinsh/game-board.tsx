@@ -209,7 +209,20 @@ export default function GameBoard({
   // Loading state
   if (!snapshot) {
     return (
-      <div className="fixed inset-0 z-50 bg-background flex items-center justify-center h-screen">
+      <div className="fixed inset-0 z-50 wood-texture flex items-center justify-center h-screen">
+        {/* Procedural wood grain — scoped via isolate */}
+        <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"
+          style={{ mixBlendMode: 'soft-light', opacity: 0.5 }}>
+          <filter id="woodGrainLoading">
+            <feTurbulence type="fractalNoise" baseFrequency="0.02 0.5" numOctaves={5} seed={2}
+              stitchTiles="stitch" result="fine" />
+            <feTurbulence type="fractalNoise" baseFrequency="0.005 0.04" numOctaves={3} seed={7}
+              stitchTiles="stitch" result="broad" />
+            <feBlend in="fine" in2="broad" mode="multiply" result="combined" />
+            <feColorMatrix type="saturate" values="0" in="combined" />
+          </filter>
+          <rect width="100%" height="100%" filter="url(#woodGrainLoading)" />
+        </svg>
         <div className="text-muted-foreground animate-pulse">Loading board...</div>
       </div>
     );
@@ -299,8 +312,21 @@ export default function GameBoard({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background flex items-center justify-start h-screen py-4">
-      <div className="ml-4 shrink-0 h-full self-stretch">
+    <div className="fixed inset-0 z-50 wood-texture flex items-center justify-start h-screen py-4">
+      {/* Procedural wood grain — full viewport */}
+      <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"
+        style={{ mixBlendMode: 'soft-light', opacity: 0.5 }}>
+        <filter id="woodGrain">
+          <feTurbulence type="fractalNoise" baseFrequency="0.02 0.5" numOctaves={5} seed={2}
+            stitchTiles="stitch" result="fine" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.005 0.04" numOctaves={3} seed={7}
+            stitchTiles="stitch" result="broad" />
+          <feBlend in="fine" in2="broad" mode="multiply" result="combined" />
+          <feColorMatrix type="saturate" values="0" in="combined" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#woodGrain)" />
+      </svg>
+      <div className="ml-4 shrink-0 h-full self-stretch isolate">
       <GameSidePanel
         players={players}
         snapshot={snapshot}

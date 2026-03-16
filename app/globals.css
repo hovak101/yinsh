@@ -33,8 +33,14 @@
     --white-player: 40 30% 92%;
     --black-player: 0 0% 15%;
     --board-line: 30 20% 50%;
-    --move-highlight: 45 100% 60%;
-    --valid-move: 45 93% 58%;
+    --move-highlight: 136 100% 50%;
+    --valid-move: 136 100% 50%;
+    /* Wood */
+    --wood-base: 28 40% 58%;
+    --wood-grain-dark: 25 45% 38%;
+    --wood-grain-light: 32 35% 68%;
+    --wood-recess: 25 50% 32%;
+    --wood-recess-edge: 20 40% 25%;
   }
   .dark {
     --background: 0 0% 7%;
@@ -63,10 +69,16 @@
     --chart-5: 340 75% 55%;
     /* Board */
     --white-player: 40 25% 85%;
-    --black-player: 0 0% 20%;
+    --black-player: 0 0% 10%;
     --board-line: 240 20% 40%;
-    --move-highlight: 45 100% 55%;
-    --valid-move: 45 90% 50%;
+    --move-highlight: 136 100% 50%;
+    --valid-move: 136 100% 50%;
+    /* Wood */
+    --wood-base: 20 30% 22%;
+    --wood-grain-dark: 18 35% 14%;
+    --wood-grain-light: 24 25% 30%;
+    --wood-recess: 18 35% 15%;
+    --wood-recess-edge: 15 30% 10%;
   }
 }
 
@@ -76,5 +88,11 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+  .wood-texture {
+    background-color: hsl(var(--wood-base));
   }
 }

@@ -6,7 +6,7 @@ import {
 
 export const HEX_SIZE = 32;
 export const PIECE_SCALE = 1.6;
-export const BOARD_LINE_WIDTH = 2;
+export const BOARD_LINE_WIDTH = 2
 export const INTERSECTION_DOT_SIZE = Math.max(BOARD_LINE_WIDTH, 2);
 export const SHOW_INTERSECTION_DOTS = false
 const SQRT3 = Math.sqrt(3);

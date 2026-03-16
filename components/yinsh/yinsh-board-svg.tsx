@@ -68,12 +68,6 @@ export default function YinshBoardSVG({
       >
         <BoardDefs />
 
-        {/* Board background */}
-        <rect
-          x="-270" y="-280" width="540" height="560"
-          fill="url(#boardBg)" rx="12"
-        />
-
         {/* Grid lines */}
         {GRID_LINES.map(([a, b], i) => {
           const pa = hexToPixel(a.q, a.r);
@@ -83,9 +77,9 @@ export default function YinshBoardSVG({
               key={i}
               x1={pa.x} y1={pa.y}
               x2={pb.x} y2={pb.y}
-              stroke="hsl(var(--board-line))"
+              stroke="hsl(var(--wood-recess-edge))"
               strokeWidth={BOARD_LINE_WIDTH}
-              opacity={0.35}
+              opacity={0.5}
               vectorEffect="non-scaling-stroke"
             />
           );
@@ -101,7 +95,7 @@ export default function YinshBoardSVG({
               x2={toPx.x} y2={toPx.y}
               stroke="hsl(var(--move-highlight))"
               strokeWidth={1.5}
-              opacity={0.25}
+              opacity={0.55}
               strokeDasharray="5 4"
               vectorEffect="non-scaling-stroke"
               markerEnd="url(#lastMoveArrow)"
@@ -119,7 +113,7 @@ export default function YinshBoardSVG({
               stroke="hsl(var(--move-highlight))"
               strokeWidth={2}
               strokeDasharray="4 3"
-              opacity={0.4}
+              opacity={0.7}
               vectorEffect="non-scaling-stroke"
             />
           );
@@ -132,7 +126,7 @@ export default function YinshBoardSVG({
             <circle
               cx={x} cy={y} r={16 * PIECE_SCALE}
               fill="hsl(var(--move-highlight))"
-              opacity={0.12}
+              opacity={0.3}
             />
           );
         })()}
@@ -144,7 +138,7 @@ export default function YinshBoardSVG({
             <circle
               cx={x} cy={y} r={16 * PIECE_SCALE}
               fill="hsl(var(--move-highlight))"
-              opacity={0.12}
+              opacity={0.3}
             />
           );
         })()}
@@ -249,7 +243,7 @@ export default function YinshBoardSVG({
 
       {/* Game-over overlay */}
       {winner && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-xl backdrop-blur-sm bg-background/75">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-xl backdrop-blur-sm bg-black/50">
           <div className="text-3xl font-bold" style={{ color: 'hsl(var(--move-highlight))' }}>
             {winner} Wins!
           </div>
