@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { YinshBoard, axialToCube, ACTION, CubeCoord, PlayerColor } from '@/lib/yinsh/YinshBoard';
+import { updateRatings } from '@/lib/elo';
 
 function parseCoord(s: string): CubeCoord | null {
   const [q, r] = s.split(',').map(Number);
@@ -125,6 +126,12 @@ export async function POST(request: NextRequest) {
     }).eq('id', game_id);
     if (gameUpdateError) {
       console.error('[move] Failed to update game status:', gameUpdateError.message);
+    } else {
+      try {
+        await updateRatings(supabase, game_id, winner_id);
+      } catch (eloError) {
+        console.error('[move] ELO update failed:', eloError);
+      }
     }
   }
 

@@ -1,15 +1,20 @@
 'use client';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { BoardSnapshot, PlayerColor } from '@/lib/yinsh/YinshBoard';
 import { soundManager } from '@/lib/sounds';
 import { Volume2, VolumeX, Flag, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { createClient } from '@/lib/supabase/client';
+import type { RatingHistoryEntry } from '@/lib/elo/types';
 
 export interface PlayerInfo {
   id: string;
   username: string;
+  avatar_url?: string | null;
+  rating?: number;
+  gamesPlayed?: number;
 }
 
 export interface HistoryEntry {
@@ -17,6 +22,12 @@ export interface HistoryEntry {
   actionType: string;
   coord1: string;
   coord2?: string;
+}
+
+interface TurnGroup {
+  moveNum: number;
+  white: { main: HistoryEntry; mainIndex: number; subs: { entry: HistoryEntry; index: number }[] } | null;
+  black: { main: HistoryEntry; mainIndex: number; subs: { entry: HistoryEntry; index: number }[] } | null;
 }
 
 interface GameSidePanelProps {
@@ -28,6 +39,10 @@ interface GameSidePanelProps {
   onResign: () => void;
   resignError: string | null;
   history: HistoryEntry[];
+  gameId?: number;
+  viewingIndex?: number | null;
+  onHistoryClick?: (index: number) => void;
+  onReturnToLive?: () => void;
 }
 
 function ScoreRings({ score, color }: { score: number; color: PlayerColor }) {
@@ -106,10 +121,15 @@ export default function GameSidePanel({
   onResign,
   resignError,
   history,
+  gameId,
+  viewingIndex,
+  onHistoryClick,
+  onReturnToLive,
 }: GameSidePanelProps) {
   const [confirmResign, setConfirmResign] = useState(false);
   const [muted, setMuted] = useState(false);
   const historyEndRef = useRef<HTMLDivElement>(null);
+  const [ratingDeltas, setRatingDeltas] = useState<Record<string, number>>({});
 
   const opponentColor = userColor === 'WHITE' ? 'BLACK' : 'WHITE';
   const opponent = userColor === 'WHITE' ? players.black : players.white;
@@ -117,38 +137,123 @@ export default function GameSidePanel({
   const opponentScore = opponentColor === 'WHITE' ? snapshot.score.white : snapshot.score.black;
   const myScore = userColor === 'WHITE' ? snapshot.score.white : snapshot.score.black;
 
+  // Fetch rating deltas when game ends
+  useEffect(() => {
+    if (!winner || !gameId) return;
+    const supabase = createClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase as any)
+      .from('rating_history')
+      .select('player_id, rating_delta')
+      .eq('game_id', gameId)
+      .then(({ data }: { data: RatingHistoryEntry[] | null }) => {
+        if (data) {
+          const deltas: Record<string, number> = {};
+          data.forEach(r => {
+            deltas[r.player_id] = r.rating_delta;
+          });
+          setRatingDeltas(deltas);
+        }
+      });
+  }, [winner, gameId]);
+
   const handleToggleMute = () => {
     soundManager.toggleMute();
     setMuted(soundManager.muted);
   };
 
-  // Auto-scroll history to bottom
+  // Auto-scroll history to bottom (only when viewing live)
   useEffect(() => {
-    historyEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [history.length]);
+    if (viewingIndex == null) {
+      historyEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [history.length, viewingIndex]);
 
-  // Compute move numbers: increment only on place_ring and move_ring
-  let moveNum = 0;
+  // Group flat history into paired turn groups
+  const turnGroups = useMemo(() => {
+    const groups: TurnGroup[] = [];
+    let moveNum = 0;
+
+    for (let i = 0; i < history.length; i++) {
+      const entry = history[i];
+      const isSub = isSubAction(entry.actionType);
+
+      if (!isSub) {
+        if (entry.player === 'WHITE') {
+          moveNum++;
+          groups.push({
+            moveNum,
+            white: { main: entry, mainIndex: i, subs: [] },
+            black: null,
+          });
+        } else {
+          // BLACK main action
+          if (groups.length === 0 || groups[groups.length - 1].black !== null) {
+            moveNum++;
+            groups.push({ moveNum, white: null, black: { main: entry, mainIndex: i, subs: [] } });
+          } else {
+            groups[groups.length - 1].black = { main: entry, mainIndex: i, subs: [] };
+          }
+        }
+      } else {
+        // Sub-action: attach to current turn's appropriate side
+        if (groups.length > 0) {
+          const current = groups[groups.length - 1];
+          if (entry.player === 'WHITE' && current.white) {
+            current.white.subs.push({ entry, index: i });
+          } else if (entry.player === 'BLACK' && current.black) {
+            current.black.subs.push({ entry, index: i });
+          } else if (entry.player === 'WHITE') {
+            // White sub without a white main (shouldn't happen normally, but handle)
+            current.white = { main: entry, mainIndex: i, subs: [] };
+          } else {
+            current.black = { main: entry, mainIndex: i, subs: [] };
+          }
+        }
+      }
+    }
+    return groups;
+  }, [history]);
 
   return (
     <Card className="w-72 shrink-0 rounded-xl border bg-card shadow-lg flex flex-col h-full">
       <CardContent className="p-4 flex flex-col gap-3 flex-1 min-h-0">
         {/* Opponent card */}
         <div className="flex items-center gap-3 p-3 rounded-lg shrink-0">
-          <div
-            className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
-            style={{
-              backgroundColor: opponentColor === 'WHITE'
-                ? 'hsl(var(--white-player))'
-                : 'hsl(var(--black-player))',
-              color: opponentColor === 'WHITE' ? '#333' : '#ddd',
-            }}
-          >
-            {opponent.username.charAt(0).toUpperCase()}
-          </div>
+          {opponent.avatar_url ? (
+            <img
+              src={opponent.avatar_url}
+              alt={opponent.username}
+              className="w-9 h-9 rounded-full object-cover shrink-0"
+            />
+          ) : (
+            <div
+              className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
+              style={{
+                backgroundColor: opponentColor === 'WHITE'
+                  ? 'hsl(var(--white-player))'
+                  : 'hsl(var(--black-player))',
+                color: opponentColor === 'WHITE' ? '#333' : '#ddd',
+              }}
+            >
+              {opponent.username.charAt(0).toUpperCase()}
+            </div>
+          )}
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium truncate">{opponent.username}</div>
-            <div className="text-xs text-muted-foreground capitalize">{opponentColor.toLowerCase()}</div>
+            <div className="text-sm font-medium truncate">
+              {opponent.username}
+              {opponent.rating != null && (
+                <span className="text-xs text-muted-foreground ml-1">({opponent.rating})</span>
+              )}
+            </div>
+            <div className="text-xs text-muted-foreground capitalize">
+              {opponentColor.toLowerCase()}
+              {winner && ratingDeltas[opponent.id] != null && (
+                <span className={`ml-1 font-semibold ${ratingDeltas[opponent.id] >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                  {ratingDeltas[opponent.id] >= 0 ? '+' : ''}{ratingDeltas[opponent.id]}
+                </span>
+              )}
+            </div>
           </div>
           <ScoreRings score={opponentScore} color={opponentColor} />
         </div>
@@ -159,51 +264,129 @@ export default function GameSidePanel({
             <div className="text-xs text-muted-foreground text-center py-4">No moves yet</div>
           ) : (
             <div className="flex flex-col gap-0.5">
-              {history.map((entry, i) => {
-                const isSub = isSubAction(entry.actionType);
-                if (!isSub) moveNum++;
-                const dotColor = entry.player === 'WHITE'
-                  ? 'hsl(var(--white-player))'
-                  : 'hsl(var(--black-player))';
-
-                return (
-                  <div
-                    key={i}
-                    className={`flex items-center gap-1.5 text-xs font-mono ${isSub ? 'pl-4 opacity-70' : ''}`}
-                  >
-                    {!isSub && (
-                      <span className="text-muted-foreground w-5 text-right shrink-0">{moveNum}.</span>
-                    )}
-                    {isSub && <span className="w-5 shrink-0" />}
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: dotColor }}
-                    />
-                    <span className="text-foreground">{formatHistoryEntry(entry)}</span>
+              {/* Header */}
+              <div className="flex items-center text-[10px] text-muted-foreground font-medium mb-1 border-b border-muted/50 pb-1">
+                <span className="w-5 text-right shrink-0">#</span>
+                <span className="flex-1 text-center">White</span>
+                <span className="flex-1 text-center">Black</span>
+              </div>
+              {turnGroups.map((turn) => (
+                <React.Fragment key={turn.moveNum}>
+                  {/* Main move row */}
+                  <div className="flex items-center">
+                    <span className="text-muted-foreground w-5 text-right shrink-0 text-xs font-mono">{turn.moveNum}.</span>
+                    {/* White side */}
+                    <div
+                      className={`flex-1 text-xs font-mono px-1 py-0.5 rounded cursor-pointer text-center transition-colors ${
+                        turn.white && viewingIndex === turn.white.mainIndex
+                          ? 'bg-[hsl(var(--move-highlight)/0.25)]'
+                          : 'hover:bg-muted/50'
+                      }`}
+                      onClick={() => turn.white && onHistoryClick?.(turn.white.mainIndex)}
+                    >
+                      {turn.white ? formatHistoryEntry(turn.white.main) : ''}
+                    </div>
+                    {/* Black side */}
+                    <div
+                      className={`flex-1 text-xs font-mono px-1 py-0.5 rounded cursor-pointer text-center transition-colors ${
+                        turn.black && viewingIndex === turn.black.mainIndex
+                          ? 'bg-[hsl(var(--move-highlight)/0.25)]'
+                          : 'hover:bg-muted/50'
+                      }`}
+                      onClick={() => turn.black && onHistoryClick?.(turn.black.mainIndex)}
+                    >
+                      {turn.black ? formatHistoryEntry(turn.black.main) : ''}
+                    </div>
                   </div>
-                );
-              })}
+                  {/* Sub-actions (indented below) */}
+                  {(turn.white?.subs.length || turn.black?.subs.length) ? (
+                    <div className="flex items-start opacity-70">
+                      <span className="w-5 shrink-0" />
+                      {/* White subs */}
+                      <div className="flex-1 text-[10px] font-mono px-1">
+                        {turn.white?.subs.map(({ entry, index }) => (
+                          <div
+                            key={index}
+                            className={`py-0.5 rounded cursor-pointer text-center transition-colors ${
+                              viewingIndex === index
+                                ? 'bg-[hsl(var(--move-highlight)/0.25)]'
+                                : 'hover:bg-muted/50'
+                            }`}
+                            onClick={() => onHistoryClick?.(index)}
+                          >
+                            {formatHistoryEntry(entry)}
+                          </div>
+                        ))}
+                      </div>
+                      {/* Black subs */}
+                      <div className="flex-1 text-[10px] font-mono px-1">
+                        {turn.black?.subs.map(({ entry, index }) => (
+                          <div
+                            key={index}
+                            className={`py-0.5 rounded cursor-pointer text-center transition-colors ${
+                              viewingIndex === index
+                                ? 'bg-[hsl(var(--move-highlight)/0.25)]'
+                                : 'hover:bg-muted/50'
+                            }`}
+                            onClick={() => onHistoryClick?.(index)}
+                          >
+                            {formatHistoryEntry(entry)}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </React.Fragment>
+              ))}
               <div ref={historyEndRef} />
             </div>
+          )}
+          {viewingIndex != null && (
+            <button
+              onClick={onReturnToLive}
+              className="w-full mt-2 py-1.5 text-xs font-medium rounded-lg bg-[hsl(var(--move-highlight))] text-black hover:opacity-90 transition-opacity"
+            >
+              Return to Live
+            </button>
           )}
         </div>
 
         {/* Your card */}
         <div className="flex items-center gap-3 p-3 rounded-lg shrink-0">
-          <div
-            className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
-            style={{
-              backgroundColor: userColor === 'WHITE'
-                ? 'hsl(var(--white-player))'
-                : 'hsl(var(--black-player))',
-              color: userColor === 'WHITE' ? '#333' : '#ddd',
-            }}
-          >
-            {me.username.charAt(0).toUpperCase()}
-          </div>
+          {me.avatar_url ? (
+            <img
+              src={me.avatar_url}
+              alt={me.username}
+              className="w-9 h-9 rounded-full object-cover shrink-0"
+            />
+          ) : (
+            <div
+              className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
+              style={{
+                backgroundColor: userColor === 'WHITE'
+                  ? 'hsl(var(--white-player))'
+                  : 'hsl(var(--black-player))',
+                color: userColor === 'WHITE' ? '#333' : '#ddd',
+              }}
+            >
+              {me.username.charAt(0).toUpperCase()}
+            </div>
+          )}
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium truncate">{me.username}</div>
-            <div className="text-xs text-muted-foreground capitalize">{userColor.toLowerCase()}</div>
+            <div className="text-sm font-medium truncate">
+              {me.username}
+              {me.rating != null && (
+                <span className="text-xs text-muted-foreground ml-1">({me.rating})</span>
+              )}
+            </div>
+            <div className="text-xs text-muted-foreground capitalize">
+              {userColor.toLowerCase()}
+              {winner && ratingDeltas[me.id] != null && (
+                <span className={`ml-1 font-semibold ${ratingDeltas[me.id] >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                  {ratingDeltas[me.id] >= 0 ? '+' : ''}{ratingDeltas[me.id]}
+                </span>
+              )}
+            </div>
           </div>
           <ScoreRings score={myScore} color={userColor} />
         </div>

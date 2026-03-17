@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import {
   YinshBoard,
@@ -35,20 +35,26 @@ export default function GameBoard({
   const [lastMove, setLastMove] = useState<LastMove>(null);
   const [resignError, setResignError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [dbGameOver, setDbGameOver] = useState<{ winnerId: string } | null>(null);
+  const [overlayDismissed, setOverlayDismissed] = useState(false);
+  const [snapshots, setSnapshots] = useState<BoardSnapshot[]>([]);
+  const [snapshotLastMoves, setSnapshotLastMoves] = useState<LastMove[]>([]);
+  const [viewingIndex, setViewingIndex] = useState<number | null>(null);
   const boardRef = useRef<YinshBoard | null>(null);
   const submittingRef = useRef(false);
 
   const loadBoard = useCallback(async () => {
     const supabase = createClient();
-    const { data } = await supabase
-      .from('game_actions')
-      .select('*')
-      .eq('game_id', gameId)
-      .order('sequence_number');
+    const [{ data }, { data: gameRecord }] = await Promise.all([
+      supabase.from('game_actions').select('*').eq('game_id', gameId).order('sequence_number'),
+      supabase.from('games').select('status, winner_id').eq('id', gameId).single(),
+    ]);
 
     const board = new YinshBoard();
     let lastAction: LastMove = null;
     const builtHistory: HistoryEntry[] = [];
+    const builtSnapshots: BoardSnapshot[] = [];
+    const builtLastMoves: LastMove[] = [];
 
     for (const row of data ?? []) {
       if (!row.coord_1) continue;
@@ -86,11 +92,21 @@ export default function GameBoard({
           builtHistory.push({ player, actionType: 'remove_ring', coord1: n1 });
           break;
       }
+      builtSnapshots.push(board.getState());
+      builtLastMoves.push(lastAction);
     }
     boardRef.current = board;
     setSnapshot(board.getState());
     setLastMove(lastAction);
     setHistory(builtHistory);
+    setSnapshots(builtSnapshots);
+    setSnapshotLastMoves(builtLastMoves);
+    setViewingIndex(null);
+
+    // Track DB-level game completion (handles resign + server-confirmed wins)
+    if (gameRecord?.status === 'finished' && gameRecord.winner_id) {
+      setDbGameOver({ winnerId: gameRecord.winner_id });
+    }
   }, [gameId]);
 
   useEffect(() => { loadBoard(); }, [loadBoard]);
@@ -133,10 +149,19 @@ export default function GameBoard({
       setLastMove(null);
     }
 
-    // Append to history
+    // Append to history and snapshots
     const n1 = axialToNotation(coord_1);
     const n2 = coord_2 ? axialToNotation(coord_2) : undefined;
     setHistory(prev => [...prev, { player, actionType: action_type, coord1: n1, coord2: n2 }]);
+    const newSnapshot = boardRef.current.getState();
+    const newLastMove: LastMove = action_type === 'move_ring' && c2
+      ? { type: 'move_ring', from: c1, to: c2, player }
+      : action_type === 'place_ring'
+        ? { type: 'place_ring', to: c1, player }
+        : null;
+    setSnapshots(prev => [...prev, newSnapshot]);
+    setSnapshotLastMoves(prev => [...prev, newLastMove]);
+    setViewingIndex(null);
 
     // Check game over
     const state = boardRef.current.getState();
@@ -151,9 +176,13 @@ export default function GameBoard({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ game_id: gameId, action_type, coord_1, coord_2 }),
     });
-    submittingRef.current = false;
+    // Delay clearing the guard so realtime events for this action are filtered out
+    setTimeout(() => { submittingRef.current = false; }, 500);
 
-    if (!res.ok) await loadBoard();
+    if (!res.ok) {
+      submittingRef.current = false;
+      await loadBoard();
+    }
   }
 
   async function resign() {
@@ -164,18 +193,20 @@ export default function GameBoard({
       body: JSON.stringify({ game_id: gameId }),
     });
     if (res.ok) {
-      await loadBoard();
+      const opponentId = userColor === 'WHITE' ? players.black.id : players.white.id;
+      setDbGameOver({ winnerId: opponentId });
+      soundManager.play('game-over');
     } else {
       const body = await res.json().catch(() => ({}));
       setResignError(body.error ?? 'Resign failed — please try again.');
     }
   }
 
-  // Realtime subscription
+  // Realtime subscription (game_actions inserts + games table updates)
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
-      .channel(`game-actions:${gameId}`)
+      .channel(`game:${gameId}`)
       .on(
         'postgres_changes',
         {
@@ -186,6 +217,18 @@ export default function GameBoard({
         },
         () => {
           if (!submittingRef.current) loadBoard();
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'games',
+          filter: `id=eq.${gameId}`,
+        },
+        () => {
+          loadBoard();
         },
       )
       .subscribe();
@@ -228,17 +271,23 @@ export default function GameBoard({
     );
   }
 
-  // Computed values
+  // History time-travel: derive displayed state
+  const isViewingHistory = viewingIndex !== null;
+  const displayedSnapshot = isViewingHistory ? snapshots[viewingIndex] : snapshot;
+  const displayedLastMove = isViewingHistory ? snapshotLastMoves[viewingIndex] : lastMove;
+  const effectiveIsMyTurn = isViewingHistory ? false : snapshot.currentPlayer === userColor;
+
+  // Computed values (use displayedSnapshot for rendering)
   const validDests =
-    uiMode.type === 'ring_selected'
-      ? computeValidDestinations(snapshot.cells, uiMode.from, userColor)
+    uiMode.type === 'ring_selected' && !isViewingHistory
+      ? computeValidDestinations(displayedSnapshot.cells, uiMode.from, userColor)
       : [];
   const validDestSet = new Set(validDests.map(cubeKey));
 
   const rowRepresentatives = new Map<string, number>();
-  if (snapshot.phase === 'REMOVE_ROW') {
-    for (let i = 0; i < snapshot.rows.length; i++) {
-      const cells = rowCells(snapshot.rows[i][0], snapshot.rows[i][1]);
+  if (displayedSnapshot.phase === 'REMOVE_ROW') {
+    for (let i = 0; i < displayedSnapshot.rows.length; i++) {
+      const cells = rowCells(displayedSnapshot.rows[i][0], displayedSnapshot.rows[i][1]);
       for (const idx of [2, 1, 3, 0, 4]) {
         const k = cubeKey(cells[idx]);
         if (!rowRepresentatives.has(k)) { rowRepresentatives.set(k, i); break; }
@@ -250,20 +299,23 @@ export default function GameBoard({
   if (hoveredCell) {
     const hovIdx = rowRepresentatives.get(cubeKey(hoveredCell));
     if (hovIdx !== undefined) {
-      for (const c of rowCells(snapshot.rows[hovIdx][0], snapshot.rows[hovIdx][1])) {
+      for (const c of rowCells(displayedSnapshot.rows[hovIdx][0], displayedSnapshot.rows[hovIdx][1])) {
         hoveredRowCellSet.add(cubeKey(c));
       }
     }
   }
 
-  const isMyTurn = snapshot.currentPlayer === userColor;
+  const isMyTurn = effectiveIsMyTurn;
   const myRing = userColor === 'WHITE' ? 'WHITE_RING' : 'BLACK_RING';
   const winner =
     snapshot.phase === 'FINISHED'
       ? snapshot.score.white >= 3 ? 'White' : 'Black'
-      : null;
+      : dbGameOver
+        ? (dbGameOver.winnerId === players.white.id ? 'White' : 'Black')
+        : null;
 
   const handleCellClick = (cell: CubeCoord) => {
+    if (isViewingHistory) return;
     if (snapshot.currentPlayer !== userColor) return;
 
     const key = cubeKey(cell);
@@ -336,19 +388,25 @@ export default function GameBoard({
         onResign={resign}
         resignError={resignError}
         history={history}
+        gameId={gameId}
+        viewingIndex={viewingIndex}
+        onHistoryClick={(index: number) => setViewingIndex(index)}
+        onReturnToLive={() => setViewingIndex(null)}
       />
       </div>
       <YinshBoardSVG
-        snapshot={snapshot}
+        snapshot={displayedSnapshot}
         validDestSet={validDestSet}
         uiMode={uiMode}
-        lastMove={lastMove}
+        lastMove={displayedLastMove}
         hoveredCell={hoveredCell}
         userColor={userColor}
         rowRepresentatives={rowRepresentatives}
         hoveredRowCellSet={hoveredRowCellSet}
         isMyTurn={isMyTurn}
         winner={winner}
+        overlayDismissed={overlayDismissed}
+        onDismissOverlay={() => setOverlayDismissed(true)}
         onCellClick={handleCellClick}
         onCellHover={setHoveredCell}
       />

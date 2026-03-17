@@ -8,6 +8,7 @@ import FriendRequests from './friend-requests';
 interface Friend {
   id: string;
   username: string;
+  avatar_url: string | null;
 }
 
 interface FriendRequest {
@@ -32,14 +33,14 @@ export default function FriendsPageClient({
   const [incoming, setIncoming] = useState(initialIncoming);
   const [outgoing, setOutgoing] = useState(initialOutgoing);
 
-  const fetchUsername = useCallback(async (id: string): Promise<string> => {
+  const fetchUserInfo = useCallback(async (id: string): Promise<{ username: string; avatar_url: string | null }> => {
     const supabase = createClient();
     const { data } = await supabase
       .from('user_info')
-      .select('username')
+      .select('username, avatar_url')
       .eq('id', id)
       .maybeSingle();
-    return data?.username ?? 'Unknown';
+    return { username: data?.username ?? 'Unknown', avatar_url: data?.avatar_url ?? null };
   }, []);
 
   useEffect(() => {
@@ -61,13 +62,13 @@ export default function FriendsPageClient({
           if (row.status !== 'pending') return;
 
           if (row.receiver_id === userId) {
-            const username = await fetchUsername(row.sender_id);
+            const { username } = await fetchUserInfo(row.sender_id);
             setIncoming((prev) => {
               if (prev.some((r) => r.id === row.id)) return prev;
               return [...prev, { id: row.id, username }];
             });
           } else if (row.sender_id === userId) {
-            const username = await fetchUsername(row.receiver_id);
+            const { username } = await fetchUserInfo(row.receiver_id);
             setOutgoing((prev) => {
               if (prev.some((r) => r.id === row.id)) return prev;
               return [...prev, { id: row.id, username }];
@@ -99,10 +100,10 @@ export default function FriendsPageClient({
 
           if (!otherId) return;
 
-          const username = await fetchUsername(otherId);
+          const { username, avatar_url } = await fetchUserInfo(otherId);
           setFriends((prev) => {
             if (prev.some((f) => f.id === otherId)) return prev;
-            return [...prev, { id: otherId, username }];
+            return [...prev, { id: otherId, username, avatar_url }];
           });
 
           // Clear any matching friend request now that the friendship exists
@@ -129,7 +130,7 @@ export default function FriendsPageClient({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [userId, fetchUsername]);
+  }, [userId, fetchUserInfo]);
 
   const handleAccept = async (requestId: number) => {
     setIncoming((prev) => prev.filter((r) => r.id !== requestId));

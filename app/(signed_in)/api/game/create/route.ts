@@ -9,9 +9,10 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const { opponent_id, current_user_color } = await request.json() as {
+  const { opponent_id, current_user_color, game_mode } = await request.json() as {
     opponent_id: string;
     current_user_color: 'white' | 'black';
+    game_mode?: string;
   };
 
   const white_player_id = current_user_color === 'white' ? user.id : opponent_id;
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest) {
 
   const { data, error } = await supabase
     .from('games')
-    .insert({ white_player_id, black_player_id, status: 'pending' })
+    .insert({ white_player_id, black_player_id, status: 'pending', game_mode: game_mode ?? 'standard' })
     .select('id')
     .single();
 

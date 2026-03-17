@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { updateRatings } from '@/lib/elo';
 
 export async function POST(request: NextRequest) {
   // 1. Auth
@@ -45,6 +46,12 @@ export async function POST(request: NextRequest) {
 
   if (updateError) {
     return Response.json({ error: 'DB write failed' }, { status: 500 });
+  }
+
+  try {
+    await updateRatings(supabase, game_id, winner_id);
+  } catch (eloError) {
+    console.error('[resign] ELO update failed:', eloError);
   }
 
   return Response.json({ success: true });

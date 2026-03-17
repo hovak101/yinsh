@@ -3,11 +3,12 @@
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Camera, Pencil, X, Save, Users, UserMinus } from 'lucide-react';
+import { Camera, Pencil, X, Save, Users, UserMinus, Trophy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { createClient } from '@/lib/supabase/client';
+import type { GameMode, PlayerRating } from '@/lib/elo/types';
 
 interface Profile {
   id: string;
@@ -26,12 +27,14 @@ interface Friend {
 interface ProfileViewProps {
   profile: Profile;
   friends: Friend[];
+  ratings: PlayerRating[];
+  gameModes: GameMode[];
   isOwnProfile: boolean;
   isFriend: boolean;
   userId: string | null;
 }
 
-export default function ProfileView({ profile, friends, isOwnProfile, isFriend: initialIsFriend, userId }: ProfileViewProps) {
+export default function ProfileView({ profile, friends, ratings, gameModes, isOwnProfile, isFriend: initialIsFriend, userId }: ProfileViewProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
@@ -331,6 +334,40 @@ export default function ProfileView({ profile, friends, isOwnProfile, isFriend: 
             <p className="text-sm text-foreground/80">{profile.bio}</p>
           )
         )}
+      </div>
+
+      {/* Ratings */}
+      <div>
+        <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
+          <Trophy className="h-4 w-4" /> Ratings
+        </h2>
+        <div className="grid gap-2">
+          {gameModes.map(mode => {
+            const r = ratings.find(r => r.game_mode === mode.id);
+            const rating = r?.rating ?? 1200;
+            const wins = r?.wins ?? 0;
+            const losses = r?.losses ?? 0;
+            const gamesPlayed = r?.games_played ?? 0;
+            const peakRating = r?.peak_rating ?? 1200;
+            return (
+              <div key={mode.id} className="border border-border rounded-lg p-3 flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-medium">{mode.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {wins}W - {losses}L
+                    {gamesPlayed > 0 && (
+                      <span className="ml-1">({Math.round((wins / gamesPlayed) * 100)}%)</span>
+                    )}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-lg font-bold">{rating}</div>
+                  <div className="text-xs text-muted-foreground">Peak: {peakRating}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Friends */}

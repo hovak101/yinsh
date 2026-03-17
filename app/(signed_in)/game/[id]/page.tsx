@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import GameBoard from '@/components/yinsh/game-board';
+import { getPlayerRating } from '@/lib/elo';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,19 +29,29 @@ async function GameLoader({ id }: { id: string }) {
 
   const userColor = game.white_player_id === user.id ? 'WHITE' : 'BLACK';
 
-  const [whitePlayer, blackPlayer] = await Promise.all([
-    supabase.from('user_info').select('username').eq('id', game.white_player_id).single(),
-    supabase.from('user_info').select('username').eq('id', game.black_player_id).single(),
+  const gameMode = game.game_mode ?? 'standard';
+
+  const [whitePlayer, blackPlayer, whiteRating, blackRating] = await Promise.all([
+    supabase.from('user_info').select('username, avatar_url').eq('id', game.white_player_id).single(),
+    supabase.from('user_info').select('username, avatar_url').eq('id', game.black_player_id).single(),
+    getPlayerRating(supabase, game.white_player_id, gameMode),
+    getPlayerRating(supabase, game.black_player_id, gameMode),
   ]);
 
   const players = {
     white: {
       id: game.white_player_id,
       username: whitePlayer.data?.username ?? 'White',
+      avatar_url: whitePlayer.data?.avatar_url ?? null,
+      rating: whiteRating.rating,
+      gamesPlayed: whiteRating.games_played,
     },
     black: {
       id: game.black_player_id,
       username: blackPlayer.data?.username ?? 'Black',
+      avatar_url: blackPlayer.data?.avatar_url ?? null,
+      rating: blackRating.rating,
+      gamesPlayed: blackRating.games_played,
     },
   };
 

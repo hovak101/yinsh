@@ -16,6 +16,7 @@ import {
   INTERSECTION_DOT_SIZE,
   SHOW_INTERSECTION_DOTS,
 } from '@/lib/yinsh/board-geometry';
+import { X } from 'lucide-react';
 import { BoardDefs, Ring, Marker } from './pieces';
 
 export type UIMode = { type: 'idle' } | { type: 'ring_selected'; from: CubeCoord };
@@ -38,6 +39,8 @@ interface YinshBoardSVGProps {
   hoveredRowCellSet: Set<string>;
   isMyTurn: boolean;
   winner: string | null;
+  overlayDismissed: boolean;
+  onDismissOverlay: () => void;
   onCellClick: (cell: CubeCoord) => void;
   onCellHover: (cell: CubeCoord | null) => void;
 }
@@ -53,6 +56,8 @@ export default function YinshBoardSVG({
   hoveredRowCellSet,
   isMyTurn,
   winner,
+  overlayDismissed,
+  onDismissOverlay,
   onCellClick,
   onCellHover,
 }: YinshBoardSVGProps) {
@@ -157,6 +162,7 @@ export default function YinshBoardSVG({
 
           const isMyRingHoverable = isMyTurn && snapshot.phase === 'MAIN'
             && uiMode.type === 'idle' && content === myRing;
+          const isRemovableRing = isMyTurn && snapshot.phase === 'REMOVE_RING' && content === myRing;
 
           return (
             <g
@@ -166,7 +172,7 @@ export default function YinshBoardSVG({
               onMouseLeave={() => onCellHover(null)}
               style={{
                 cursor: 'pointer',
-                ...(isMyRingHoverable && isHovered ? {
+                ...((isMyRingHoverable || isRemovableRing) && isHovered ? {
                   transform: `scale(1.08)`,
                   transformOrigin: `${x}px ${y}px`,
                   transition: 'transform 0.15s ease',
@@ -184,6 +190,23 @@ export default function YinshBoardSVG({
               {/* Row representative marker */}
               {isRowRep && !isHovRowCell && (
                 <circle cx={x} cy={y} r={15 * PIECE_SCALE} fill="none" stroke="hsl(var(--move-highlight))" strokeWidth={2} opacity={0.7} />
+              )}
+
+              {/* REMOVE_RING: highlight own rings that can be removed */}
+              {isRemovableRing && (
+                <circle
+                  cx={x} cy={y} r={16 * PIECE_SCALE}
+                  fill="none"
+                  stroke="hsl(var(--move-highlight))"
+                  strokeWidth={2}
+                  opacity={0.7}
+                  className="animate-[pulse_1.5s_ease-in-out_infinite]"
+                />
+              )}
+
+              {/* REMOVE_RING: hover glow on removable ring */}
+              {isHovered && isRemovableRing && (
+                <circle cx={x} cy={y} r={16 * PIECE_SCALE} fill="hsl(var(--move-highlight))" opacity={0.15} />
               )}
 
               {/* Selection ring with pulse */}
@@ -242,11 +265,14 @@ export default function YinshBoardSVG({
       </svg>
 
       {/* Game-over overlay */}
-      {winner && (
+      {winner && !overlayDismissed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-xl backdrop-blur-sm bg-black/50">
-          <div className="text-3xl font-bold" style={{ color: 'hsl(var(--move-highlight))' }}>
-            {winner} Wins!
-          </div>
+          <button
+            onClick={onDismissOverlay}
+            className="absolute top-3 right-3 p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
           <a
             href="/home"
             className="px-4 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity"

@@ -91,10 +91,35 @@ export type Database = {
           },
         ]
       }
+      game_modes: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id: string
+          is_active?: boolean
+          name: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+        }
+        Relationships: []
+      }
       games: {
         Row: {
           black_player_id: string
           ended_at: string | null
+          game_mode: string
           id: number
           started_at: string | null
           status: string | null
@@ -104,6 +129,7 @@ export type Database = {
         Insert: {
           black_player_id: string
           ended_at?: string | null
+          game_mode?: string
           id?: number
           started_at?: string | null
           status?: string | null
@@ -113,13 +139,117 @@ export type Database = {
         Update: {
           black_player_id?: string
           ended_at?: string | null
+          game_mode?: string
           id?: number
           started_at?: string | null
           status?: string | null
           white_player_id?: string
           winner_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "games_game_mode_fkey"
+            columns: ["game_mode"]
+            isOneToOne: false
+            referencedRelation: "game_modes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      player_ratings: {
+        Row: {
+          game_mode: string
+          games_played: number
+          losses: number
+          peak_rating: number
+          player_id: string
+          rating: number
+          updated_at: string
+          wins: number
+        }
+        Insert: {
+          game_mode: string
+          games_played?: number
+          losses?: number
+          peak_rating?: number
+          player_id: string
+          rating?: number
+          updated_at?: string
+          wins?: number
+        }
+        Update: {
+          game_mode?: string
+          games_played?: number
+          losses?: number
+          peak_rating?: number
+          player_id?: string
+          rating?: number
+          updated_at?: string
+          wins?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_ratings_game_mode_fkey"
+            columns: ["game_mode"]
+            isOneToOne: false
+            referencedRelation: "game_modes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      rating_history: {
+        Row: {
+          created_at: string
+          game_id: number
+          game_mode: string
+          id: number
+          opponent_id: string
+          player_id: string
+          rating_after: number
+          rating_before: number
+          rating_delta: number
+          result: string
+        }
+        Insert: {
+          created_at?: string
+          game_id: number
+          game_mode: string
+          id?: never
+          opponent_id: string
+          player_id: string
+          rating_after: number
+          rating_before: number
+          rating_delta: number
+          result: string
+        }
+        Update: {
+          created_at?: string
+          game_id?: number
+          game_mode?: string
+          id?: never
+          opponent_id?: string
+          player_id?: string
+          rating_after?: number
+          rating_before?: number
+          rating_delta?: number
+          result?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rating_history_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rating_history_game_mode_fkey"
+            columns: ["game_mode"]
+            isOneToOne: false
+            referencedRelation: "game_modes"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_info: {
         Row: {
@@ -154,6 +284,10 @@ export type Database = {
     }
     Functions: {
       get_email_by_username: { Args: { p_username: string }; Returns: string }
+      update_ratings_on_game_end: {
+        Args: { p_game_id: number; p_winner_id: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

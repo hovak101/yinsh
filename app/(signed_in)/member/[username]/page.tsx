@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import ProfileView from '@/components/profile/profile-view';
+import { getPlayerRatings, getActiveGameModes, DEFAULT_RATING } from '@/lib/elo';
 
 interface Props {
   params: Promise<{ username: string }>;
@@ -59,10 +60,33 @@ export default async function ProfilePage({ params }: Props) {
     friends = friendInfos ?? [];
   }
 
+  const [ratings, gameModes] = await Promise.all([
+    getPlayerRatings(supabase, profile.id),
+    getActiveGameModes(supabase),
+  ]);
+
+  // For each active game mode, use existing rating or synthesize a default
+  const mergedRatings = gameModes.map(mode => {
+    const existing = ratings.find(r => r.game_mode === mode.id);
+    if (existing) return existing;
+    return {
+      player_id: profile.id,
+      game_mode: mode.id,
+      rating: DEFAULT_RATING,
+      games_played: 0,
+      wins: 0,
+      losses: 0,
+      peak_rating: DEFAULT_RATING,
+      updated_at: new Date().toISOString(),
+    };
+  });
+
   return (
     <ProfileView
       profile={profile}
       friends={friends}
+      ratings={mergedRatings}
+      gameModes={gameModes}
       isOwnProfile={isOwnProfile}
       isFriend={isFriend}
       userId={user?.id ?? null}

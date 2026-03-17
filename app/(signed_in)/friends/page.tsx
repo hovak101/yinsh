@@ -6,7 +6,7 @@ export default async function FriendsPage() {
 
   const { data: { user } } = await supabase.auth.getUser();
 
-  let friends: { id: string; username: string }[] = [];
+  let friends: { id: string; username: string; avatar_url: string | null }[] = [];
   let incoming: { id: number; username: string }[] = [];
   let outgoing: { id: number; username: string }[] = [];
 
@@ -24,7 +24,7 @@ export default async function FriendsPage() {
 
       const { data: userInfos } = await supabase
         .from('user_info')
-        .select('id, username')
+        .select('id, username, avatar_url')
         .in('id', friendIds);
 
       friends = userInfos ?? [];
