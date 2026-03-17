@@ -44,7 +44,7 @@ function CreateGameForm() {
   }
 
   return (
-    <main className="px-8 py-10 mx-auto">
+    <main className="px-4 md:px-8 py-6 md:py-10 mx-auto">
       <div
         className="mx-auto w-full max-w-md mt-6"
         style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
@@ -57,7 +57,7 @@ function CreateGameForm() {
             className="bg-background"
             style={{ clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)' }}
           >
-            <div className="px-10 pt-16 pb-16 space-y-5">
+            <div className="px-6 md:px-10 pt-10 md:pt-16 pb-10 md:pb-16 space-y-5">
               {opponentUsername && (
                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
                   Opponent: <strong className="text-foreground">{opponentUsername}</strong>

@@ -364,7 +364,7 @@ export default function GameBoard({
   };
 
   return (
-    <div className="fixed inset-0 z-50 wood-texture flex items-center justify-start h-screen py-4">
+    <div className="fixed inset-0 z-50 wood-texture flex flex-col md:flex-row items-center md:items-center md:justify-start h-screen py-2 md:py-4">
       {/* Procedural wood grain — full viewport */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"
         style={{ mixBlendMode: 'soft-light', opacity: 0.5 }}>
@@ -378,7 +378,7 @@ export default function GameBoard({
         </filter>
         <rect width="100%" height="100%" filter="url(#woodGrain)" />
       </svg>
-      <div className="ml-4 shrink-0 h-full self-stretch isolate">
+      <div className="order-2 md:order-first px-2 md:ml-4 w-full md:w-auto md:shrink-0 max-h-[40vh] md:max-h-none md:h-full self-stretch isolate">
       <GameSidePanel
         players={players}
         snapshot={snapshot}
@@ -394,6 +394,7 @@ export default function GameBoard({
         onReturnToLive={() => setViewingIndex(null)}
       />
       </div>
+      <div className="order-1 md:order-last flex-1 min-h-0">
       <YinshBoardSVG
         snapshot={displayedSnapshot}
         validDestSet={validDestSet}
@@ -410,6 +411,7 @@ export default function GameBoard({
         onCellClick={handleCellClick}
         onCellHover={setHoveredCell}
       />
+      </div>
     </div>
   );
 }

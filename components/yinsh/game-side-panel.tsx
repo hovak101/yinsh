@@ -216,7 +216,7 @@ export default function GameSidePanel({
   }, [history]);
 
   return (
-    <Card className="w-72 shrink-0 rounded-xl border bg-card shadow-lg flex flex-col h-full">
+    <Card className="w-full md:w-72 shrink-0 rounded-xl border bg-card shadow-lg flex flex-col h-full">
       <CardContent className="p-4 flex flex-col gap-3 flex-1 min-h-0">
         {/* Opponent card */}
         <div className="flex items-center gap-3 p-3 rounded-lg shrink-0">

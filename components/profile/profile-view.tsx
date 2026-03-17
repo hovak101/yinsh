@@ -230,7 +230,7 @@ export default function ProfileView({ profile, friends, ratings, gameModes, isOw
   return (
     <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
       {/* Header */}
-      <div className="flex items-start gap-5">
+      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5 px-4 sm:px-0">
         {/* Avatar */}
         <div className="relative flex-shrink-0">
           <div className="h-24 w-24 rounded-full bg-secondary border-2 border-border overflow-hidden flex items-center justify-center">

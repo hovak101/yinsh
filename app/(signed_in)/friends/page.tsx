@@ -78,7 +78,7 @@ export default async function FriendsPage() {
   }
 
   return (
-    <main style={{ padding: '2rem', maxWidth: '480px', margin: '0 auto' }}>
+    <main className="px-4 md:px-8 py-8 max-w-[480px] mx-auto">
       <FriendsPageClient
         userId={user.id}
         initialFriends={friends}
