@@ -42,6 +42,7 @@ export default function GameBoard({
   const [viewingIndex, setViewingIndex] = useState<number | null>(null);
   const boardRef = useRef<YinshBoard | null>(null);
   const submittingRef = useRef(false);
+  const emptySnapshot = useMemo(() => new YinshBoard().getState(), []);
 
   const loadBoard = useCallback(async () => {
     const supabase = createClient();
@@ -101,11 +102,19 @@ export default function GameBoard({
     setHistory(builtHistory);
     setSnapshots(builtSnapshots);
     setSnapshotLastMoves(builtLastMoves);
-    setViewingIndex(null);
+
+    if (gameRecord?.status === 'finished') {
+      // Preserve review position if user is already browsing; start at beginning on initial load
+      setViewingIndex(prev => prev !== null ? prev : 0);
+    } else {
+      // Live games: always jump to latest state
+      setViewingIndex(null);
+    }
 
     // Track DB-level game completion (handles resign + server-confirmed wins)
     if (gameRecord?.status === 'finished' && gameRecord.winner_id) {
       setDbGameOver({ winnerId: gameRecord.winner_id });
+      setOverlayDismissed(true);
     }
   }, [gameId]);
 
@@ -249,6 +258,32 @@ export default function GameBoard({
     return () => clearInterval(id);
   }, [currentPlayer, phase, userColor, loadBoard]);
 
+  const stepBack = useCallback(() => {
+    if (viewingIndex === null) {
+      setViewingIndex(snapshots.length - 1);
+    } else if (viewingIndex > -1) {
+      setViewingIndex(viewingIndex - 1);
+    }
+  }, [viewingIndex, snapshots.length]);
+
+  const stepForward = useCallback(() => {
+    if (viewingIndex === null) return;
+    if (viewingIndex >= snapshots.length - 1) {
+      setViewingIndex(null);
+    } else {
+      setViewingIndex(viewingIndex + 1);
+    }
+  }, [viewingIndex, snapshots.length]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') stepBack();
+      if (e.key === 'ArrowRight') stepForward();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [stepBack, stepForward]);
+
   // Loading state
   if (!snapshot) {
     return (
@@ -273,8 +308,12 @@ export default function GameBoard({
 
   // History time-travel: derive displayed state
   const isViewingHistory = viewingIndex !== null;
-  const displayedSnapshot = isViewingHistory ? snapshots[viewingIndex] : snapshot;
-  const displayedLastMove = isViewingHistory ? snapshotLastMoves[viewingIndex] : lastMove;
+  const displayedSnapshot = viewingIndex === -1
+    ? emptySnapshot
+    : isViewingHistory ? snapshots[viewingIndex] : snapshot;
+  const displayedLastMove = viewingIndex === -1
+    ? null
+    : isViewingHistory ? snapshotLastMoves[viewingIndex] : lastMove;
   const effectiveIsMyTurn = isViewingHistory ? false : snapshot.currentPlayer === userColor;
 
   // Computed values (use displayedSnapshot for rendering)
@@ -392,6 +431,10 @@ export default function GameBoard({
         viewingIndex={viewingIndex}
         onHistoryClick={(index: number) => setViewingIndex(index)}
         onReturnToLive={() => setViewingIndex(null)}
+        onStepBack={stepBack}
+        onStepForward={stepForward}
+        totalMoves={snapshots.length}
+        isGameFinished={!!dbGameOver || snapshot.phase === 'FINISHED'}
       />
       </div>
       <div className="order-1 md:order-last flex-1 min-h-0">

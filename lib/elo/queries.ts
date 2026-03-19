@@ -53,16 +53,16 @@ export async function getPlayerRatings(
 export async function getRatingHistory(
   supabase: AnySupabaseClient,
   playerId: string,
-  gameMode: string = 'standard',
-  limit: number = 50,
+  gameMode?: string,
+  limit: number = 500,
 ): Promise<RatingHistoryEntry[]> {
-  const { data } = await supabase
+  let query = supabase
     .from('rating_history')
     .select('*')
-    .eq('player_id', playerId)
-    .eq('game_mode', gameMode)
-    .order('created_at', { ascending: true })
-    .limit(limit);
+    .eq('player_id', playerId);
+  if (gameMode) query = query.eq('game_mode', gameMode);
+  query = query.order('created_at', { ascending: true }).limit(limit);
+  const { data } = await query;
   return (data ?? []) as RatingHistoryEntry[];
 }
 

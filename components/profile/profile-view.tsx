@@ -3,12 +3,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Camera, Pencil, X, Save, Users, UserMinus, Trophy } from 'lucide-react';
+import { Camera, Pencil, X, Save, Users, UserMinus, Trophy, Swords } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { createClient } from '@/lib/supabase/client';
-import type { GameMode, PlayerRating } from '@/lib/elo/types';
+import type { GameMode, PlayerRating, RatingHistoryEntry } from '@/lib/elo/types';
+import EloHistoryChart from '@/components/profile/elo-history-chart';
 
 interface Profile {
   id: string;
@@ -24,17 +25,30 @@ interface Friend {
   username: string;
 }
 
+interface GameHistoryEntry {
+  id: number;
+  game_id: number;
+  opponent_id: string;
+  opponentUsername: string;
+  result: 'win' | 'loss';
+  rating_delta: number;
+  rating_after: number;
+  created_at: string;
+}
+
 interface ProfileViewProps {
   profile: Profile;
   friends: Friend[];
   ratings: PlayerRating[];
   gameModes: GameMode[];
+  gameHistory: GameHistoryEntry[];
+  ratingHistory: RatingHistoryEntry[];
   isOwnProfile: boolean;
   isFriend: boolean;
   userId: string | null;
 }
 
-export default function ProfileView({ profile, friends, ratings, gameModes, isOwnProfile, isFriend: initialIsFriend, userId }: ProfileViewProps) {
+export default function ProfileView({ profile, friends, ratings, gameModes, gameHistory, ratingHistory, isOwnProfile, isFriend: initialIsFriend, userId }: ProfileViewProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
@@ -368,6 +382,47 @@ export default function ProfileView({ profile, friends, ratings, gameModes, isOw
             );
           })}
         </div>
+      </div>
+
+      {/* Rating History Chart */}
+      {ratingHistory.length > 0 && (
+        <EloHistoryChart ratingHistory={ratingHistory} gameModes={gameModes} />
+      )}
+
+      {/* Game History */}
+      <div>
+        <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
+          <Swords className="h-4 w-4" /> Game History
+        </h2>
+        {gameHistory.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No games played yet.</p>
+        ) : (
+          <div className="border border-border rounded-lg p-2 max-h-80 overflow-y-auto flex flex-col gap-1">
+            {[...gameHistory].reverse().map(game => {
+              const isWin = game.result === 'win';
+              const date = new Date(game.created_at);
+              const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+              return (
+                <Link key={game.id} href={`/game/${game.game_id}`} className="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-secondary/60 transition-colors text-sm">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className={`font-bold text-xs w-5 ${isWin ? 'text-green-500' : 'text-red-500'}`}>
+                      {isWin ? 'W' : 'L'}
+                    </span>
+                    <span className="font-semibold tracking-tight text-foreground truncate">
+                      {game.opponentUsername}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-4 flex-shrink-0">
+                    <span className={`text-xs font-medium ${isWin ? 'text-green-500' : 'text-red-500'}`}>
+                      {isWin ? '+' : ''}{game.rating_delta}
+                    </span>
+                    <span className="text-xs text-muted-foreground w-20 text-right">{dateStr}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Friends */}

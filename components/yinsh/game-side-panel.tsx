@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { BoardSnapshot, PlayerColor } from '@/lib/yinsh/YinshBoard';
 import { soundManager } from '@/lib/sounds';
-import { Volume2, VolumeX, Flag, X } from 'lucide-react';
+import { Volume2, VolumeX, Flag, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -43,6 +43,10 @@ interface GameSidePanelProps {
   viewingIndex?: number | null;
   onHistoryClick?: (index: number) => void;
   onReturnToLive?: () => void;
+  onStepBack?: () => void;
+  onStepForward?: () => void;
+  totalMoves?: number;
+  isGameFinished?: boolean;
 }
 
 function ScoreRings({ score, color }: { score: number; color: PlayerColor }) {
@@ -125,6 +129,10 @@ export default function GameSidePanel({
   viewingIndex,
   onHistoryClick,
   onReturnToLive,
+  onStepBack,
+  onStepForward,
+  totalMoves,
+  isGameFinished,
 }: GameSidePanelProps) {
   const [confirmResign, setConfirmResign] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -346,9 +354,38 @@ export default function GameSidePanel({
               onClick={onReturnToLive}
               className="w-full mt-2 py-1.5 text-xs font-medium rounded-lg bg-[hsl(var(--move-highlight))] text-black hover:opacity-90 transition-opacity"
             >
-              Return to Live
+              {isGameFinished ? 'Jump to End' : 'Return to Live'}
             </button>
           )}
+        </div>
+
+        {/* Step navigation bar */}
+        <div className="flex items-center justify-between gap-2 shrink-0 px-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground"
+            onClick={onStepBack}
+            disabled={viewingIndex === -1 || (viewingIndex === null && !isGameFinished)}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <span className="text-xs font-mono text-muted-foreground">
+            {viewingIndex == null
+              ? `${totalMoves ?? 0} / ${totalMoves ?? 0}`
+              : viewingIndex === -1
+                ? `0 / ${totalMoves ?? 0}`
+                : `${viewingIndex + 1} / ${totalMoves ?? 0}`}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground"
+            onClick={onStepForward}
+            disabled={viewingIndex === null}
+          >
+            <ChevronRight className="w-4 h-4" />
+          </Button>
         </div>
 
         {/* Your card */}

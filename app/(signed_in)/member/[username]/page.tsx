@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import ProfileView from '@/components/profile/profile-view';
-import { getPlayerRatings, getActiveGameModes, DEFAULT_RATING } from '@/lib/elo';
+import { getPlayerRatings, getActiveGameModes, getRatingHistory, DEFAULT_RATING } from '@/lib/elo';
 
 interface Props {
   params: Promise<{ username: string }>;
@@ -60,10 +60,29 @@ export default async function ProfilePage({ params }: Props) {
     friends = friendInfos ?? [];
   }
 
-  const [ratings, gameModes] = await Promise.all([
+  const [ratings, gameModes, ratingHistory] = await Promise.all([
     getPlayerRatings(supabase, profile.id),
     getActiveGameModes(supabase),
+    getRatingHistory(supabase, profile.id),
   ]);
+
+  // Resolve opponent usernames for game history
+  const opponentIds = [...new Set(ratingHistory.map(e => e.opponent_id))];
+  let opponentMap: Record<string, string> = {};
+  if (opponentIds.length > 0) {
+    const { data: opponents } = await supabase
+      .from('user_info')
+      .select('id, username')
+      .in('id', opponentIds);
+    if (opponents) {
+      opponentMap = Object.fromEntries(opponents.map(o => [o.id, o.username]));
+    }
+  }
+
+  const gameHistory = ratingHistory.map(entry => ({
+    ...entry,
+    opponentUsername: opponentMap[entry.opponent_id] ?? 'Unknown',
+  }));
 
   // For each active game mode, use existing rating or synthesize a default
   const mergedRatings = gameModes.map(mode => {
@@ -87,6 +106,8 @@ export default async function ProfilePage({ params }: Props) {
       friends={friends}
       ratings={mergedRatings}
       gameModes={gameModes}
+      gameHistory={gameHistory}
+      ratingHistory={ratingHistory}
       isOwnProfile={isOwnProfile}
       isFriend={isFriend}
       userId={user?.id ?? null}

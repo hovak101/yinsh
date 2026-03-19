@@ -15,11 +15,11 @@ Search to search for players
 2) Ability to search playerbase and click on searched players to view profile. Also, the ability to send friend request.
 3) Friends list where you can invite friends to play a game. Also, should be friend requests subsection apparent here where users can accept or reject friend requests
 4) Nice and fun-to-use interactive game board and pieces and yinsh functionality.
-5) A landing page which explains in a nice, very simple, and interactive board game way on how to play the game, as well as the featuers available for this spring (playing with friends and getting an elo)
+5) games with time limits
+6) proper game requests(i.e. when a user chooses to create a game it gets created, the other user doesn't need to accept.)
 
 ## Not Developing For This Sprint
-1) games with time limits(for later sprint)
-2) proper game requests(i.e. when a user chooses to create a game it gets created, the other user doesn't need to accept. This will get fixed for the next sprint.)
+1) A landing page which explains in a nice, very simple, and interactive board game way on how to play the game, as well as the featuers available for this spring (playing with friends and getting an elo)
 
 ## General Aesthetic
 1) I want this website to be as dense and concise as possible. That is, I don't want any nonsense feature lists on the landing page or unnecessary white space. I want functionality to be robust. 
