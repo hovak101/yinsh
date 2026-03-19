@@ -1,0 +1,140 @@
+import { NextRequest } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+
+export async function POST(request: NextRequest) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { opponent_id, current_user_color, game_mode } = await request.json() as {
+    opponent_id: string;
+    current_user_color: 'white' | 'black';
+    game_mode?: string;
+  };
+
+  if (!opponent_id || !current_user_color) {
+    return Response.json({ error: 'Missing required fields' }, { status: 400 });
+  }
+
+  if (opponent_id === user.id) {
+    return Response.json({ error: 'Cannot invite yourself' }, { status: 400 });
+  }
+
+  // Check for existing pending invite between these players
+  const { data: existing } = await supabase
+    .from('game_invites')
+    .select('id')
+    .eq('status', 'pending')
+    .or(`and(sender_id.eq.${user.id},receiver_id.eq.${opponent_id}),and(sender_id.eq.${opponent_id},receiver_id.eq.${user.id})`)
+    .maybeSingle();
+
+  if (existing) {
+    return Response.json({ error: 'A pending invite already exists between you and this player' }, { status: 409 });
+  }
+
+  const { data, error } = await supabase
+    .from('game_invites')
+    .insert({
+      sender_id: user.id,
+      receiver_id: opponent_id,
+      sender_color: current_user_color,
+      game_mode: game_mode ?? 'standard',
+      status: 'pending',
+    })
+    .select('id')
+    .single();
+
+  if (error || !data) {
+    return Response.json({ error: error?.message ?? 'Failed to create invite' }, { status: 500 });
+  }
+
+  return Response.json({ invite_id: data.id });
+}
+
+// Accept or decline an invite
+export async function PATCH(request: NextRequest) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { invite_id, action } = await request.json() as {
+    invite_id: number;
+    action: 'accept' | 'decline';
+  };
+
+  // Fetch the invite
+  const { data: invite, error: fetchError } = await supabase
+    .from('game_invites')
+    .select('*')
+    .eq('id', invite_id)
+    .eq('status', 'pending')
+    .single();
+
+  if (fetchError || !invite) {
+    return Response.json({ error: 'Invite not found or already resolved' }, { status: 404 });
+  }
+
+  if (invite.receiver_id !== user.id) {
+    return Response.json({ error: 'Only the receiver can respond to an invite' }, { status: 403 });
+  }
+
+  if (action === 'decline') {
+    await supabase.from('game_invites').delete().eq('id', invite_id);
+    return Response.json({ success: true });
+  }
+
+  // Accept: create the game and delete the invite
+  const white_player_id = invite.sender_color === 'white' ? invite.sender_id : invite.receiver_id;
+  const black_player_id = invite.sender_color === 'black' ? invite.sender_id : invite.receiver_id;
+
+  const { data: game, error: gameError } = await supabase
+    .from('games')
+    .insert({
+      white_player_id,
+      black_player_id,
+      status: 'pending',
+      game_mode: invite.game_mode ?? 'standard',
+    })
+    .select('id')
+    .single();
+
+  if (gameError || !game) {
+    return Response.json({ error: gameError?.message ?? 'Failed to create game' }, { status: 500 });
+  }
+
+  // Update invite status so the sender gets notified via realtime
+  await supabase
+    .from('game_invites')
+    .update({ status: 'accepted' })
+    .eq('id', invite_id);
+
+  return Response.json({ game_id: game.id });
+}
+
+// Cancel a sent invite
+export async function DELETE(request: NextRequest) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { invite_id } = await request.json() as { invite_id: number };
+
+  const { data: invite } = await supabase
+    .from('game_invites')
+    .select('sender_id')
+    .eq('id', invite_id)
+    .single();
+
+  if (!invite || invite.sender_id !== user.id) {
+    return Response.json({ error: 'Invite not found or not yours to cancel' }, { status: 404 });
+  }
+
+  await supabase.from('game_invites').delete().eq('id', invite_id);
+  return Response.json({ success: true });
+}

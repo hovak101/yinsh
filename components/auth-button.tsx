@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Button } from "./ui/button";
 import { createClient } from "@/lib/supabase/server";
@@ -12,15 +13,33 @@ export async function AuthButton() {
   const { data: userInfo } = user
     ? await supabase
         .from("user_info")
-        .select("username")
+        .select("username, avatar_url")
         .eq("id", user.sub)
         .single()
     : { data: null };
 
   return user ? (
     <div className="flex items-center gap-4">
-      <Link href={`/member/${userInfo?.username}`} className="hover:text-primary transition-colors">
-        Hey, {userInfo?.username}!
+      <Link
+        href={`/member/${userInfo?.username}`}
+        className="flex items-center gap-2 hover:text-primary transition-colors"
+      >
+        {userInfo?.avatar_url ? (
+          <Image
+            src={userInfo.avatar_url}
+            alt={userInfo.username ?? ""}
+            width={28}
+            height={28}
+            className="h-7 w-7 rounded-full object-cover"
+          />
+        ) : (
+          <div className="h-7 w-7 rounded-full bg-primary/20 text-primary flex items-center justify-center text-xs font-bold">
+            {userInfo?.username?.charAt(0).toUpperCase() ?? "?"}
+          </div>
+        )}
+        <span className="hidden sm:inline font-semibold text-sm">
+          {userInfo?.username}
+        </span>
       </Link>
       <LogoutButton />
     </div>
