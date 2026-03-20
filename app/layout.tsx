@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { RouteProgressBar } from "@/components/route-progress-bar";
+import { WoodBackground } from "@/components/wood-background";
 import "./globals.css";
 
 const defaultUrl = process.env.VERCEL_URL
@@ -28,6 +29,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={font.variable} suppressHydrationWarning>
       <body className="antialiased">
+        <WoodBackground />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

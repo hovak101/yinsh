@@ -9,7 +9,7 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   return (
     <Suspense fallback={
-      <div className="fixed inset-0 z-50 bg-background flex items-center justify-center h-screen">
+      <div className="fixed inset-0 z-50 wood-texture flex items-center justify-center h-screen">
         <div className="text-muted-foreground animate-pulse">Loading game...</div>
       </div>
     }>
