@@ -243,8 +243,9 @@ export default function ProfileView({ profile, friends, ratings, gameModes, game
 
   return (
     <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5 px-4 sm:px-0">
+      {/* Header + Bio */}
+      <div className="bg-card rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
         {/* Avatar */}
         <div className="relative flex-shrink-0">
           <div className="h-24 w-24 rounded-full bg-secondary border-2 border-border overflow-hidden flex items-center justify-center">
@@ -329,68 +330,70 @@ export default function ProfileView({ profile, friends, ratings, gameModes, game
         )}
       </div>
 
-      {/* Bio */}
-      <div>
-        {editing ? (
-          <div>
-            <Textarea
-              value={bio}
-              onChange={e => setBio(e.target.value)}
-              placeholder="Write a short bio..."
-              maxLength={300}
-              rows={3}
-              className="resize-none"
-            />
-            <p className="text-xs text-muted-foreground text-right mt-1">{bio.length}/300</p>
-          </div>
-        ) : (
-          profile.bio && (
+      {/* Bio (inside the same card) */}
+      {(editing || profile.bio) && (
+        <div>
+          {editing ? (
+            <div>
+              <Textarea
+                value={bio}
+                onChange={e => setBio(e.target.value)}
+                placeholder="Write a short bio..."
+                maxLength={300}
+                rows={3}
+                className="resize-none"
+              />
+              <p className="text-xs text-muted-foreground text-right mt-1">{bio.length}/300</p>
+            </div>
+          ) : (
             <p className="text-sm text-foreground/80">{profile.bio}</p>
-          )
+          )}
+        </div>
+      )}
+      </div>
+
+      {/* Ratings + Rating History */}
+      <div className="bg-card rounded-2xl p-4 shadow-sm flex flex-col gap-4">
+        <div>
+          <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
+            <Trophy className="h-4 w-4" /> Ratings
+          </h2>
+          <div className="grid gap-2">
+            {gameModes.map(mode => {
+              const r = ratings.find(r => r.game_mode === mode.id);
+              const rating = r?.rating ?? 1200;
+              const wins = r?.wins ?? 0;
+              const losses = r?.losses ?? 0;
+              const gamesPlayed = r?.games_played ?? 0;
+              const peakRating = r?.peak_rating ?? 1200;
+              return (
+                <div key={mode.id} className="border border-border rounded-lg p-3 flex items-center justify-between">
+                  <div>
+                    <div className="text-sm font-medium">{mode.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {wins}W - {losses}L
+                      {gamesPlayed > 0 && (
+                        <span className="ml-1">({Math.round((wins / gamesPlayed) * 100)}%)</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-lg font-bold">{rating}</div>
+                    <div className="text-xs text-muted-foreground">Peak: {peakRating}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {ratingHistory.length > 0 && (
+          <EloHistoryChart ratingHistory={ratingHistory} gameModes={gameModes} />
         )}
       </div>
 
-      {/* Ratings */}
-      <div>
-        <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
-          <Trophy className="h-4 w-4" /> Ratings
-        </h2>
-        <div className="grid gap-2">
-          {gameModes.map(mode => {
-            const r = ratings.find(r => r.game_mode === mode.id);
-            const rating = r?.rating ?? 1200;
-            const wins = r?.wins ?? 0;
-            const losses = r?.losses ?? 0;
-            const gamesPlayed = r?.games_played ?? 0;
-            const peakRating = r?.peak_rating ?? 1200;
-            return (
-              <div key={mode.id} className="border border-border rounded-lg p-3 flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-medium">{mode.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {wins}W - {losses}L
-                    {gamesPlayed > 0 && (
-                      <span className="ml-1">({Math.round((wins / gamesPlayed) * 100)}%)</span>
-                    )}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-lg font-bold">{rating}</div>
-                  <div className="text-xs text-muted-foreground">Peak: {peakRating}</div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Rating History Chart */}
-      {ratingHistory.length > 0 && (
-        <EloHistoryChart ratingHistory={ratingHistory} gameModes={gameModes} />
-      )}
-
       {/* Game History */}
-      <div>
+      <div className="bg-card rounded-2xl p-4 shadow-sm">
         <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
           <Swords className="h-4 w-4" /> Game History
         </h2>
@@ -426,7 +429,7 @@ export default function ProfileView({ profile, friends, ratings, gameModes, game
       </div>
 
       {/* Friends */}
-      <div>
+      <div className="bg-card rounded-2xl p-4 shadow-sm">
         <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
           <Users className="h-4 w-4" /> Friends ({friendsList.length})
         </h2>

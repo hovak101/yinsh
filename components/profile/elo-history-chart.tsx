@@ -97,7 +97,7 @@ export default function EloHistoryChart({ ratingHistory, gameModes }: EloHistory
   const selectedModeName = gameModes.find(m => m.id === selectedMode)?.name ?? selectedMode;
 
   return (
-    <div className="border border-border rounded-lg p-3">
+    <div>
       {/* Header */}
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2 text-sm font-semibold tracking-tight">

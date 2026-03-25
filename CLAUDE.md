@@ -24,6 +24,7 @@ Search to search for players
 ## General Aesthetic
 1) I want this website to be as dense and concise as possible. That is, I don't want any nonsense feature lists on the landing page or unnecessary white space. I want functionality to be robust. 
 2) I would like a bubbly aesthetic to the buttons and tables and stuff in this game, but a sharp, polygonal background and imagery for the icons, text, and animations. Please primarily use the colors defined in globals.css for the color classes(like primary,secondary, white player, black player, etc.) and use those classes with tailwindcss styling. 
+3) The background for every page will be wood, but the actuall ui elements will have a modern background behind them (like white rectangle with curved edges, and the like).
 
 ## Development Guidelines
 1) Next.js (latest)
