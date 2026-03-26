@@ -4,7 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { BookUser, Swords } from 'lucide-react';
-import SearchBar from '@/components/search/search-bar';
+import InlineSearchBar from '@/components/search/inline-search-bar';
 import FriendLeaderboard from '@/components/home/friend-leaderboard';
 import HomeNotificationsClient from '@/components/home/home-notifications-client';
 import type { GameInvite } from '@/components/game-invites/game-invites-client';
@@ -71,6 +71,61 @@ export default async function HomePage() {
     username: userMap.get(req.sender_id)?.username ?? 'Unknown',
   }));
 
+  // --- Leaderboard data ---
+  // 1. Fetch friend IDs
+  const { data: friendships } = await supabase
+    .from('friends')
+    .select('friend_a, friend_b')
+    .or(`friend_a.eq.${user.id},friend_b.eq.${user.id}`);
+
+  const friendIds = (friendships ?? []).map(f =>
+    f.friend_a === user.id ? f.friend_b : f.friend_a
+  );
+  const leaderboardIds = [user.id, ...friendIds];
+
+  // 2. Fetch user_info for all leaderboard players
+  const { data: leaderboardUsers } = await supabase
+    .from('user_info')
+    .select('id, username, avatar_url')
+    .in('id', leaderboardIds);
+
+  // 3. Fetch current ratings (standard mode)
+  const { data: leaderboardRatings } = await supabase
+    .from('player_ratings')
+    .select('player_id, rating')
+    .in('player_id', leaderboardIds)
+    .eq('game_mode', 'standard');
+
+  // 4. Fetch weekly rating_history entries
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: weeklyHistory } = await supabase
+    .from('rating_history')
+    .select('player_id, rating_delta')
+    .in('player_id', leaderboardIds)
+    .eq('game_mode', 'standard')
+    .gte('created_at', weekAgo);
+
+  // 5. Aggregate and build leaderboard entries
+  const lbUserMap = new Map((leaderboardUsers ?? []).map(u => [u.id, u]));
+  const ratingMap = new Map((leaderboardRatings ?? []).map(r => [r.player_id, r.rating]));
+
+  const weeklyDeltaMap = new Map<string, number>();
+  for (const entry of weeklyHistory ?? []) {
+    weeklyDeltaMap.set(entry.player_id, (weeklyDeltaMap.get(entry.player_id) ?? 0) + entry.rating_delta);
+  }
+
+  const leaderboardEntries = leaderboardIds
+    .map(id => ({
+      player_id: id,
+      username: lbUserMap.get(id)?.username ?? 'Unknown',
+      avatar_url: lbUserMap.get(id)?.avatar_url ?? null,
+      elo: ratingMap.get(id) ?? 1200,
+      weekly_delta: weeklyDeltaMap.get(id) ?? 0,
+      is_self: id === user.id,
+    }))
+    .sort((a, b) => b.weekly_delta - a.weekly_delta)
+    .map((entry, i) => ({ ...entry, rank: i + 1 }));
+
   const displayName = userInfo?.display_name ?? userInfo?.username ?? '?';
   const username = userInfo?.username ?? '';
   const initial = displayName[0]?.toUpperCase() ?? '?';
@@ -79,47 +134,53 @@ export default async function HomePage() {
     <div className="grid grid-cols-3 gap-4 h-[calc(100vh-2.5rem)]">
 
       {/* Column 1: Profile + Friend Leaderboard */}
-      <div className="bg-card rounded-2xl p-4 shadow-sm flex flex-col gap-4 min-h-0">
+      <div className="flex flex-col gap-4 min-h-0">
         {/* Profile */}
-        <Link
-          href={`/member/${username}`}
-          className="flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-secondary/60 transition-colors"
-        >
-          {userInfo?.avatar_url ? (
-            <Image
-              src={userInfo.avatar_url}
-              alt={displayName}
-              width={64}
-              height={64}
-              className="h-16 w-16 rounded-full object-cover"
-            />
-          ) : (
-            <div className="h-16 w-16 rounded-full bg-primary/20 text-primary flex items-center justify-center text-2xl font-bold">
-              {initial}
-            </div>
-          )}
-          <span className="font-semibold tracking-tight text-sm w-full text-center truncate">
-            @{username}
-          </span>
-        </Link>
+        <div className="bg-card rounded-2xl shadow-sm">
+          <Link
+            href={`/member/${username}`}
+            className="flex flex-row items-center gap-3 p-4 rounded-2xl hover:bg-secondary/60 transition-colors"
+          >
+            {userInfo?.avatar_url ? (
+              <Image
+                src={userInfo.avatar_url}
+                alt={displayName}
+                width={128}
+                height={128}
+                className="h-16 w-16 rounded-full object-cover flex-shrink-0"
+              />
+            ) : (
+              <div className="h-16 w-16 rounded-full bg-primary/20 text-primary flex items-center justify-center text-2xl font-bold flex-shrink-0">
+                {initial}
+              </div>
+            )}
+            <span className="font-semibold tracking-tight text-sm truncate">
+              {username}
+            </span>
+          </Link>
+        </div>
 
         {/* Friend Leaderboard */}
-        <FriendLeaderboard />
+        <div className="bg-card rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col">
+          <FriendLeaderboard entries={leaderboardEntries} />
+        </div>
       </div>
 
       {/* Column 2: Actions */}
-      <div className="bg-card rounded-2xl p-4 shadow-sm flex flex-col gap-3">
-        <SearchBar />
-        <Button variant="outline" size="lg" className="w-full" asChild>
-          <Link href="/friends">
-            <BookUser className="h-4 w-4 mr-2" /> Friends
-          </Link>
-        </Button>
-        <Button size="lg" className="w-full" asChild>
-          <Link href="/game/create">
-            <Swords className="h-4 w-4 mr-2" /> Create Game
-          </Link>
-        </Button>
+      <div className="flex flex-col gap-3">
+        <div className="bg-card rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+          <InlineSearchBar />
+          <Button variant="outline" size="lg" className="w-full" asChild>
+            <Link href="/friends">
+              <BookUser className="h-4 w-4 mr-2" /> Friends
+            </Link>
+          </Button>
+          <Button size="lg" className="w-full" asChild>
+            <Link href="/game/create">
+              <Swords className="h-4 w-4 mr-2" /> Create Game
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {/* Column 3: Notifications */}

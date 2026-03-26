@@ -81,10 +81,12 @@ function SearchResults() {
 
 export default function SearchPage() {
   return (
-    <main className="px-4 md:px-8 py-8 max-w-[480px] mx-auto">
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading...</p>}>
-        <SearchResults />
-      </Suspense>
+    <main className="px-4 md:px-8 py-8 max-w-3xl mx-auto">
+      <div className="bg-card rounded-2xl p-6 shadow-sm">
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Loading...</p>}>
+          <SearchResults />
+        </Suspense>
+      </div>
     </main>
   );
 }

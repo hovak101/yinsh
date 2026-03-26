@@ -167,7 +167,7 @@ export default function FriendsPageClient({
   };
 
   return (
-    <>
+    <div className="flex flex-col gap-4">
       <FriendRequests
         incoming={incoming}
         outgoing={outgoing}
@@ -176,6 +176,6 @@ export default function FriendsPageClient({
         onCancel={handleCancel}
       />
       <FriendList friends={friends} />
-    </>
+    </div>
   );
 }

@@ -13,6 +13,7 @@ export interface SearchResult {
   avatar_url: string | null;
   relationship: Relationship;
   request_id: number | null;
+  elo: number | null;
 }
 
 export default function SearchResultRow({ result }: { result: SearchResult }) {
@@ -50,15 +51,20 @@ export default function SearchResultRow({ result }: { result: SearchResult }) {
   return (
     <div className="flex items-center justify-between gap-4 px-3 py-2 rounded-lg hover:bg-secondary/60 transition-colors">
       <div className="flex items-center gap-3 min-w-0">
-        <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center text-sm font-bold text-primary flex-shrink-0">
+        <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center text-sm font-bold text-primary flex-shrink-0">
           {initial}
         </div>
-        <Link
-          href={`/member/${result.username}`}
-          className="font-semibold tracking-tight text-foreground hover:text-primary transition-colors truncate"
-        >
-          {result.username}
-        </Link>
+        <div className="flex flex-col min-w-0">
+          <Link
+            href={`/member/${result.username}`}
+            className="font-semibold tracking-tight text-foreground hover:text-primary transition-colors truncate"
+          >
+            {result.username}
+          </Link>
+          {result.elo !== null && (
+            <span className="text-xs text-muted-foreground">{result.elo} ELO</span>
+          )}
+        </div>
       </div>
 
       <div className="flex-shrink-0">

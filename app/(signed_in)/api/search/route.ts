@@ -31,6 +31,16 @@ export async function GET(request: Request) {
 
   const userIds = users.map(u => u.id);
 
+  // Fetch ELO ratings (standard mode)
+  const { data: ratings } = await supabase
+    .from('player_ratings')
+    .select('user_id, rating')
+    .in('user_id', userIds)
+    .eq('game_mode', 'standard');
+
+  const eloMap = new Map<string, number>();
+  for (const r of ratings ?? []) eloMap.set(r.user_id, r.rating);
+
   // Fetch friendships for current user with these users
   const { data: friendships } = await supabase
     .from('friends')
@@ -64,7 +74,7 @@ export async function GET(request: Request) {
     else if (receivedFrom.has(u.id)) { relationship = 'request_received'; request_id = receivedFrom.get(u.id)!; }
     else relationship = 'none';
 
-    return { ...u, relationship, request_id };
+    return { ...u, relationship, request_id, elo: eloMap.get(u.id) ?? null };
   });
 
   return Response.json({ results });

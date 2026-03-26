@@ -291,7 +291,7 @@ export default function ProfileView({ profile, friends, ratings, gameModes, game
               {profile.display_name ?? profile.username}
             </h1>
           )}
-          <p className="text-sm text-muted-foreground">@{profile.username}</p>
+          <p className="text-sm text-muted-foreground">{profile.username}</p>
           <p className="text-xs text-muted-foreground mt-1">Member since {memberSince}</p>
         </div>
 

@@ -5,14 +5,30 @@ import { ThemeSwitcher } from "@/components/theme-switcher";
 
 export default function SidebarNav() {
   return (
-    <div className="fixed left-3 top-3 bottom-3 w-14 bg-card rounded-2xl shadow-sm flex flex-col items-center justify-between py-4 z-50">
+    <div
+      className="fixed left-3 top-3 bottom-3 w-14 rounded-xl border border-white/15 backdrop-brightness-75 bg-[rgba(60,30,8,0.65)] flex flex-col items-center justify-between py-4 z-50"
+      style={{
+        boxShadow: [
+          'inset 0 1px 0 rgba(255,255,255,0.12)',
+          'inset 0 -1px 0 rgba(0,0,0,0.3)',
+          'inset 0 4px 24px rgba(0,0,0,0.55)',
+          'inset 2px 0 8px rgba(0,0,0,0.25)',
+          'inset -2px 0 8px rgba(0,0,0,0.25)',
+        ].join(', '),
+      }}
+    >
       <Link
         href="/home"
-        className="text-lg font-black tracking-tight text-primary hover:opacity-75 transition-opacity"
+        className="text-lg font-black tracking-tight text-white hover:text-amber-100 transition-opacity"
+        style={{
+          textShadow: '0 1px 3px rgba(0,0,0,0.9), 0 -1px 0 rgba(255,255,255,0.18)',
+        }}
       >
         Y
       </Link>
-      <ThemeSwitcher />
+      <div className="[&_button_svg]:text-white/75 [&_button:hover_svg]:text-white">
+        <ThemeSwitcher />
+      </div>
     </div>
   );
 }

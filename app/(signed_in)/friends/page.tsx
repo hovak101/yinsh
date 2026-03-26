@@ -78,13 +78,15 @@ export default async function FriendsPage() {
   }
 
   return (
-    <main className="px-4 md:px-8 py-8 max-w-[480px] mx-auto">
-      <FriendsPageClient
-        userId={user.id}
-        initialFriends={friends}
-        initialIncoming={incoming}
-        initialOutgoing={outgoing}
-      />
+    <main className="px-4 md:px-8 py-8 max-w-3xl mx-auto">
+      <div className="bg-card rounded-2xl p-6 shadow-sm">
+        <FriendsPageClient
+          userId={user.id}
+          initialFriends={friends}
+          initialIncoming={incoming}
+          initialOutgoing={outgoing}
+        />
+      </div>
     </main>
   );
 }
