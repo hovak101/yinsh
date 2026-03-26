@@ -39,6 +39,9 @@ function CreateGameForm() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // Active game check
+  const [activeGame, setActiveGame] = useState<{ id: number; status: string; opponent_username: string } | null>(null);
+
   // Load friends on mount
   useEffect(() => {
     async function loadFriends() {
@@ -63,6 +66,31 @@ function CreateGameForm() {
         setFriends(userInfos ?? []);
       }
       setFriendsLoading(false);
+
+      // Check for existing active game
+      const { data: game } = await supabase
+        .from('games')
+        .select('id, status, white_player_id, black_player_id')
+        .or(`white_player_id.eq.${user.id},black_player_id.eq.${user.id}`)
+        .in('status', ['waiting_for_opponent', 'in_progress'])
+        .limit(1)
+        .maybeSingle();
+
+      if (game) {
+        const opponentId = game.white_player_id === user.id
+          ? game.black_player_id
+          : game.white_player_id;
+        const { data: opponentInfo } = await supabase
+          .from('user_info')
+          .select('username')
+          .eq('id', opponentId)
+          .single();
+        setActiveGame({
+          id: game.id,
+          status: game.status ?? 'in_progress',
+          opponent_username: opponentInfo?.username ?? 'Unknown',
+        });
+      }
     }
     loadFriends();
   }, []);
@@ -131,6 +159,9 @@ function CreateGameForm() {
 
       if (!res.ok) {
         setError(data.error ?? 'Failed to create game');
+        if (data.existing_game_id) {
+          setActiveGame({ id: data.existing_game_id, status: 'unknown', opponent_username: '' });
+        }
         return;
       }
 
@@ -149,6 +180,31 @@ function CreateGameForm() {
   const displayList = isSearching ? searchResults : friends;
   const showEmptySearch = isSearching && !searching && searchResults.length === 0;
   const showEmptyFriends = !isSearching && !friendsLoading && friends.length === 0;
+
+  if (activeGame) {
+    return (
+      <main className="px-4 md:px-8 py-6 md:py-10 mx-auto max-w-md">
+        <div className="flex items-center gap-3 mb-5">
+          <Button variant="ghost" size="icon" className="rounded-full h-8 w-8" asChild>
+            <Link href="/home"><ChevronLeft className="h-4 w-4" /></Link>
+          </Button>
+          <h1 className="text-lg font-bold tracking-tight">Create Game</h1>
+        </div>
+        <div className="bg-card rounded-2xl p-6 shadow-sm text-center">
+          <Swords className="h-8 w-8 mx-auto mb-3 text-primary" />
+          <h2 className="font-bold mb-2">You have an active game</h2>
+          <p className="text-sm text-muted-foreground mb-4">
+            {activeGame.status === 'in_progress'
+              ? `Game in progress vs ${activeGame.opponent_username}`
+              : `Waiting for ${activeGame.opponent_username} to join`}
+          </p>
+          <Button asChild className="w-full rounded-full">
+            <Link href={`/game/${activeGame.id}`}>Go to Game</Link>
+          </Button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="px-4 md:px-8 py-6 md:py-10 mx-auto max-w-md">

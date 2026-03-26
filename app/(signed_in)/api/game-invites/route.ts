@@ -22,6 +22,35 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: 'Cannot invite yourself' }, { status: 400 });
   }
 
+  // One-game-at-a-time: check if current user already has an active game
+  const { data: userActiveGame } = await supabase
+    .from('games')
+    .select('id, status')
+    .or(`white_player_id.eq.${user.id},black_player_id.eq.${user.id}`)
+    .in('status', ['waiting_for_opponent', 'in_progress'])
+    .limit(1)
+    .maybeSingle();
+
+  if (userActiveGame) {
+    return Response.json({
+      error: 'You already have an active game',
+      existing_game_id: userActiveGame.id,
+    }, { status: 409 });
+  }
+
+  // Check if opponent already has an active game
+  const { data: opponentActiveGame } = await supabase
+    .from('games')
+    .select('id')
+    .or(`white_player_id.eq.${opponent_id},black_player_id.eq.${opponent_id}`)
+    .in('status', ['waiting_for_opponent', 'in_progress'])
+    .limit(1)
+    .maybeSingle();
+
+  if (opponentActiveGame) {
+    return Response.json({ error: 'This player is already in a game' }, { status: 409 });
+  }
+
   // Check for existing pending invite between these players
   const { data: existing } = await supabase
     .from('game_invites')
@@ -103,6 +132,20 @@ export async function PATCH(request: NextRequest) {
 
   if (invite.receiver_id !== user.id) {
     return Response.json({ error: 'Only the receiver can respond to an invite' }, { status: 403 });
+  }
+
+  // Check if invite has expired (5 minutes)
+  const INVITE_TTL_MS = 5 * 60 * 1000;
+  const createdAt = new Date(invite.created_at).getTime();
+  if (Date.now() - createdAt > INVITE_TTL_MS) {
+    if (invite.game_id) {
+      await supabase.from('games').update({
+        status: 'cancelled',
+        ended_at: new Date().toISOString(),
+      }).eq('id', invite.game_id).eq('status', 'waiting_for_opponent');
+    }
+    await supabase.from('game_invites').delete().eq('id', invite_id);
+    return Response.json({ error: 'This invite has expired' }, { status: 410 });
   }
 
   if (action === 'decline') {

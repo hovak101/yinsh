@@ -17,14 +17,14 @@ interface FriendLeaderboardProps {
 
 export default function FriendLeaderboard({ entries }: FriendLeaderboardProps) {
   return (
-    <div className="flex flex-col gap-2 flex-1 min-h-0 p-4">
+    <div className="flex flex-col gap-2 flex-1 min-h-0 p-4 bg-card rounded-2xl shadow-sm">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2">
           <Trophy className="h-4 w-4" /> Friends Leaderboard
         </h2>
         <span className="text-xs text-muted-foreground">This Week</span>
       </div>
-      <div className="border border-border rounded-lg p-2 flex flex-col gap-1 overflow-y-auto flex-1 bg-card">
+      <div className="border border-border rounded-lg p-2 flex flex-col gap-1 overflow-y-auto flex-1">
         {entries.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-4">
             Add friends to see the leaderboard

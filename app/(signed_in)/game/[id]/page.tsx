@@ -31,6 +31,13 @@ async function GameLoader({ id }: { id: string }) {
 
   const gameMode = game.game_mode ?? 'standard';
 
+  // Fetch associated invite for expiration info
+  const { data: invite } = await supabase
+    .from('game_invites')
+    .select('created_at, sender_id')
+    .eq('game_id', Number(id))
+    .maybeSingle();
+
   const [whitePlayer, blackPlayer, whiteRating, blackRating] = await Promise.all([
     supabase.from('user_info').select('username, avatar_url').eq('id', game.white_player_id).single(),
     supabase.from('user_info').select('username, avatar_url').eq('id', game.black_player_id).single(),
@@ -61,6 +68,8 @@ async function GameLoader({ id }: { id: string }) {
       userColor={userColor as 'WHITE' | 'BLACK'}
       players={players}
       initialGameStatus={game.status ?? 'in_progress'}
+      gameCreatedAt={invite?.created_at ?? new Date().toISOString()}
+      creatorId={invite?.sender_id ?? game.white_player_id}
     />
   );
 }

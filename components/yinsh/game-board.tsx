@@ -1,5 +1,6 @@
 'use client';
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import {
   YinshBoard,
@@ -25,11 +26,15 @@ export default function GameBoard({
   userColor,
   players,
   initialGameStatus = 'in_progress',
+  gameCreatedAt,
+  creatorId,
 }: {
   gameId: number;
   userColor: PlayerColor;
   players: { white: PlayerInfo; black: PlayerInfo };
   initialGameStatus?: string;
+  gameCreatedAt?: string;
+  creatorId?: string;
 }) {
   const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
   const [uiMode, setUiMode] = useState<UIMode>({ type: 'idle' });
@@ -43,10 +48,14 @@ export default function GameBoard({
   const [snapshotLastMoves, setSnapshotLastMoves] = useState<LastMove[]>([]);
   const [viewingIndex, setViewingIndex] = useState<number | null>(null);
   const [gameStatus, setGameStatus] = useState(initialGameStatus);
+  const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
   const boardRef = useRef<YinshBoard | null>(null);
   const submittingRef = useRef(false);
   const startingRef = useRef(false);
+  const gameStatusRef = useRef(initialGameStatus);
   const emptySnapshot = useMemo(() => new YinshBoard().getState(), []);
+  const router = useRouter();
+  const myId = userColor === 'WHITE' ? players.white.id : players.black.id;
 
   const loadBoard = useCallback(async () => {
     const supabase = createClient();
@@ -129,6 +138,75 @@ export default function GameBoard({
 
   useEffect(() => { loadBoard(); }, [loadBoard]);
 
+  // Keep ref in sync for cleanup closures
+  useEffect(() => { gameStatusRef.current = gameStatus; }, [gameStatus]);
+
+  // 5-minute countdown timer for waiting games
+  useEffect(() => {
+    if (gameStatus !== 'waiting_for_opponent' || !gameCreatedAt) return;
+
+    const createdTime = new Date(gameCreatedAt).getTime();
+    const expiresAt = createdTime + 5 * 60 * 1000;
+
+    const updateRemaining = () => {
+      const left = expiresAt - Date.now();
+      setTimeRemaining(Math.max(0, left));
+      return left;
+    };
+
+    const left = updateRemaining();
+    if (left <= 0) {
+      fetch('/api/game/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game_id: gameId }),
+      }).then(() => router.push('/home'));
+      return;
+    }
+
+    const intervalId = setInterval(() => {
+      if (updateRemaining() <= 0) clearInterval(intervalId);
+    }, 1000);
+
+    const timeoutId = setTimeout(() => {
+      fetch('/api/game/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game_id: gameId }),
+      }).then(() => router.push('/home'));
+    }, left);
+
+    return () => {
+      clearInterval(intervalId);
+      clearTimeout(timeoutId);
+    };
+  }, [gameStatus, gameCreatedAt, gameId, router]);
+
+  // Cancel waiting game on component unmount (SPA navigation away)
+  useEffect(() => {
+    if (!creatorId || myId !== creatorId) return;
+
+    return () => {
+      if (gameStatusRef.current !== 'waiting_for_opponent') return;
+      const data = new URLSearchParams({ game_id: String(gameId) });
+      navigator.sendBeacon('/api/game/cancel', data);
+    };
+  }, [gameId, myId, creatorId]);
+
+  // Cancel waiting game on tab close
+  useEffect(() => {
+    if (gameStatus !== 'waiting_for_opponent') return;
+    if (!creatorId || myId !== creatorId) return;
+
+    const handleBeforeUnload = () => {
+      const data = new URLSearchParams({ game_id: String(gameId) });
+      navigator.sendBeacon('/api/game/cancel', data);
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [gameStatus, gameId, myId, creatorId]);
+
   async function submitMove(action_type: string, coord_1: string, coord_2?: string) {
     if (!boardRef.current || !snapshot) return;
 
@@ -201,6 +279,15 @@ export default function GameBoard({
       submittingRef.current = false;
       await loadBoard();
     }
+  }
+
+  async function cancelGame() {
+    await fetch('/api/game/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ game_id: gameId }),
+    });
+    router.push('/home');
   }
 
   async function resign() {
@@ -359,6 +446,32 @@ export default function GameBoard({
     );
   }
 
+  // Cancelled state
+  if (gameStatus === 'cancelled') {
+    return (
+      <div className="fixed inset-0 z-50 wood-texture flex items-center justify-center h-screen">
+        <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"
+          style={{ mixBlendMode: 'soft-light', opacity: 0.5 }}>
+          <filter id="woodGrainCancelled">
+            <feTurbulence type="fractalNoise" baseFrequency="0.02 0.5" numOctaves={5} seed={2}
+              stitchTiles="stitch" result="fine" />
+            <feTurbulence type="fractalNoise" baseFrequency="0.005 0.04" numOctaves={3} seed={7}
+              stitchTiles="stitch" result="broad" />
+            <feBlend in="fine" in2="broad" mode="multiply" result="combined" />
+            <feColorMatrix type="saturate" values="0" in="combined" />
+          </filter>
+          <rect width="100%" height="100%" filter="url(#woodGrainCancelled)" />
+        </svg>
+        <div className="bg-card rounded-2xl p-8 text-center shadow-lg z-10">
+          <p className="text-muted-foreground mb-4">This game has been cancelled.</p>
+          <a href="/home" className="inline-flex items-center justify-center rounded-full bg-primary text-primary-foreground px-6 py-2 text-sm font-medium hover:bg-primary/90 transition-colors">
+            Back to Home
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   // History time-travel: derive displayed state
   const isViewingHistory = viewingIndex !== null;
   const displayedSnapshot = viewingIndex === -1
@@ -491,6 +604,8 @@ export default function GameBoard({
         totalMoves={snapshots.length}
         isGameFinished={!!dbGameOver || snapshot.phase === 'FINISHED'}
         gameStatus={gameStatus}
+        timeRemaining={timeRemaining}
+        onCancel={cancelGame}
       />
       </div>
       <div className="order-1 md:order-last flex-1 min-h-0">

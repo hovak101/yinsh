@@ -48,6 +48,8 @@ interface GameSidePanelProps {
   totalMoves?: number;
   isGameFinished?: boolean;
   gameStatus?: string;
+  timeRemaining?: number | null;
+  onCancel?: () => void;
 }
 
 function ScoreRings({ score, color }: { score: number; color: PlayerColor }) {
@@ -73,14 +75,23 @@ function ScoreRings({ score, color }: { score: number; color: PlayerColor }) {
   );
 }
 
-function PhaseLabel({ snapshot, isMyTurn, userColor, gameStatus }: {
+function PhaseLabel({ snapshot, isMyTurn, userColor, gameStatus, timeRemaining }: {
   snapshot: BoardSnapshot;
   isMyTurn: boolean;
   userColor: PlayerColor;
   gameStatus?: string;
+  timeRemaining?: number | null;
 }) {
   if (gameStatus === 'waiting_for_opponent') {
-    return <Badge variant="secondary" className="animate-pulse">Waiting for opponent...</Badge>;
+    const mins = Math.floor((timeRemaining ?? 0) / 60000);
+    const secs = Math.floor(((timeRemaining ?? 0) % 60000) / 1000);
+    const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
+    const isLow = (timeRemaining ?? 0) < 60000;
+    return (
+      <Badge variant="secondary" className={`animate-pulse ${isLow ? 'text-destructive' : ''}`}>
+        Waiting... {timeRemaining != null ? timeStr : ''}
+      </Badge>
+    );
   }
   if (snapshot.phase === 'FINISHED') {
     return <Badge variant="secondary">Game Over</Badge>;
@@ -139,6 +150,8 @@ export default function GameSidePanel({
   totalMoves,
   isGameFinished,
   gameStatus,
+  timeRemaining,
+  onCancel,
 }: GameSidePanelProps) {
   const [confirmResign, setConfirmResign] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -436,9 +449,19 @@ export default function GameSidePanel({
 
         {/* Bottom bar: phase + actions */}
         <div className="flex items-center justify-between shrink-0">
-          <PhaseLabel snapshot={snapshot} isMyTurn={isMyTurn} userColor={userColor} gameStatus={gameStatus} />
+          <PhaseLabel snapshot={snapshot} isMyTurn={isMyTurn} userColor={userColor} gameStatus={gameStatus} timeRemaining={timeRemaining} />
 
           <div className="flex items-center gap-1">
+            {!winner && gameStatus === 'waiting_for_opponent' && onCancel && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                onClick={onCancel}
+              >
+                <X className="w-4 h-4" />
+              </Button>
+            )}
             {!winner && gameStatus !== 'waiting_for_opponent' && (
               <>
                 {confirmResign ? (

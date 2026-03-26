@@ -7,6 +7,8 @@ import { BookUser, Swords } from 'lucide-react';
 import InlineSearchBar from '@/components/search/inline-search-bar';
 import FriendLeaderboard from '@/components/home/friend-leaderboard';
 import HomeNotificationsClient from '@/components/home/home-notifications-client';
+import ActiveGamesList from '@/components/home/active-games-list';
+import type { ActiveGame } from '@/components/home/active-games-list';
 import type { GameInvite } from '@/components/game-invites/game-invites-client';
 
 export default async function HomePage() {
@@ -37,10 +39,20 @@ export default async function HomePage() {
     .eq('status', 'pending')
     .order('created_at', { ascending: false });
 
-  // Batch-fetch usernames for game invite senders
+  // Fetch active games (in_progress or waiting_for_opponent)
+  const { data: rawActiveGames } = await supabase
+    .from('games')
+    .select('id, status, white_player_id, black_player_id')
+    .or(`white_player_id.eq.${user.id},black_player_id.eq.${user.id}`)
+    .in('status', ['in_progress', 'waiting_for_opponent']);
+
+  // Batch-fetch usernames for game invite senders + active game opponents
   const gameInviteSenderIds = (rawGameInvites ?? []).map((i) => i.sender_id);
   const friendRequestSenderIds = (rawFriendRequests ?? []).map((r) => r.sender_id);
-  const allIds = [...new Set([...gameInviteSenderIds, ...friendRequestSenderIds])];
+  const activeGameOpponentIds = (rawActiveGames ?? []).map(g =>
+    g.white_player_id === user.id ? g.black_player_id : g.white_player_id
+  );
+  const allIds = [...new Set([...gameInviteSenderIds, ...friendRequestSenderIds, ...activeGameOpponentIds])];
 
   const userMap = new Map<string, { username: string; avatar_url: string | null }>();
   if (allIds.length > 0) {
@@ -70,6 +82,20 @@ export default async function HomePage() {
     id: req.id,
     username: userMap.get(req.sender_id)?.username ?? 'Unknown',
   }));
+
+  const initialActiveGames: ActiveGame[] = (rawActiveGames ?? []).map((g) => {
+    const oppId = g.white_player_id === user.id ? g.black_player_id : g.white_player_id;
+    const opp = userMap.get(oppId);
+    return {
+      id: g.id,
+      status: g.status ?? 'in_progress',
+      opponent_id: oppId,
+      opponent_username: opp?.username ?? 'Unknown',
+      opponent_avatar_url: opp?.avatar_url ?? null,
+    };
+  });
+
+  const hasActiveGame = initialActiveGames.length > 0;
 
   // --- Leaderboard data ---
   // 1. Fetch friend IDs
@@ -161,7 +187,7 @@ export default async function HomePage() {
         </div>
 
         {/* Friend Leaderboard */}
-        <div className="bg-card rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col">
+        <div className="flex-1 min-h-0 flex flex-col">
           <FriendLeaderboard entries={leaderboardEntries} />
         </div>
       </div>
@@ -175,12 +201,21 @@ export default async function HomePage() {
               <BookUser className="h-4 w-4 mr-2" /> Friends
             </Link>
           </Button>
-          <Button size="lg" className="w-full" asChild>
-            <Link href="/game/create">
-              <Swords className="h-4 w-4 mr-2" /> Create Game
-            </Link>
-          </Button>
+          {hasActiveGame ? (
+            <Button size="lg" className="w-full" asChild>
+              <Link href={`/game/${initialActiveGames[0].id}`}>
+                <Swords className="h-4 w-4 mr-2" /> Resume Game
+              </Link>
+            </Button>
+          ) : (
+            <Button size="lg" className="w-full" asChild>
+              <Link href="/game/create">
+                <Swords className="h-4 w-4 mr-2" /> Create Game
+              </Link>
+            </Button>
+          )}
         </div>
+        <ActiveGamesList userId={user.id} initialGames={initialActiveGames} />
       </div>
 
       {/* Column 3: Notifications */}
