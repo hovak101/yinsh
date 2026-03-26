@@ -43,6 +43,70 @@ export default function FriendsPageClient({
     return { username: data?.username ?? 'Unknown', avatar_url: data?.avatar_url ?? null };
   }, []);
 
+  // Re-fetch all friends data from DB (catches missed realtime events)
+  const refetch = useCallback(async () => {
+    const supabase = createClient();
+
+    // Fetch friendships
+    const { data: friendships } = await supabase
+      .from('friends')
+      .select('friend_a, friend_b')
+      .or(`friend_a.eq.${userId},friend_b.eq.${userId}`);
+
+    const friendIds = (friendships ?? []).map(f =>
+      f.friend_a === userId ? f.friend_b : f.friend_a
+    );
+
+    // Fetch incoming + outgoing friend requests
+    const [{ data: incomingReqs }, { data: outgoingReqs }] = await Promise.all([
+      supabase
+        .from('friend_requests')
+        .select('id, sender_id')
+        .eq('receiver_id', userId)
+        .eq('status', 'pending'),
+      supabase
+        .from('friend_requests')
+        .select('id, receiver_id')
+        .eq('sender_id', userId)
+        .eq('status', 'pending'),
+    ]);
+
+    // Batch fetch all user info
+    const allIds = [
+      ...friendIds,
+      ...(incomingReqs ?? []).map(r => r.sender_id),
+      ...(outgoingReqs ?? []).map(r => r.receiver_id),
+    ];
+    const uniqueIds = [...new Set(allIds)];
+
+    const userMap = new Map<string, { username: string; avatar_url: string | null }>();
+    if (uniqueIds.length > 0) {
+      const { data: users } = await supabase
+        .from('user_info')
+        .select('id, username, avatar_url')
+        .in('id', uniqueIds);
+      for (const u of users ?? []) {
+        userMap.set(u.id, { username: u.username, avatar_url: u.avatar_url });
+      }
+    }
+
+    setFriends(friendIds.map(id => ({
+      id,
+      username: userMap.get(id)?.username ?? 'Unknown',
+      avatar_url: userMap.get(id)?.avatar_url ?? null,
+    })));
+
+    setIncoming((incomingReqs ?? []).map(r => ({
+      id: r.id,
+      username: userMap.get(r.sender_id)?.username ?? 'Unknown',
+    })));
+
+    setOutgoing((outgoingReqs ?? []).map(r => ({
+      id: r.id,
+      username: userMap.get(r.receiver_id)?.username ?? 'Unknown',
+    })));
+  }, [userId]);
+
   useEffect(() => {
     const supabase = createClient();
 
@@ -125,12 +189,22 @@ export default function FriendsPageClient({
           setFriends((prev) => prev.filter((f) => f.id !== otherId));
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          refetch();
+        }
+      });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [userId, fetchUserInfo]);
+  }, [userId, fetchUserInfo, refetch]);
+
+  // Polling fallback: re-fetch every 30s in case realtime silently disconnects
+  useEffect(() => {
+    const id = setInterval(refetch, 30_000);
+    return () => clearInterval(id);
+  }, [refetch]);
 
   const handleAccept = async (requestId: number) => {
     setIncoming((prev) => prev.filter((r) => r.id !== requestId));

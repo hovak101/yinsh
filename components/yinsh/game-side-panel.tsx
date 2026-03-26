@@ -47,6 +47,7 @@ interface GameSidePanelProps {
   onStepForward?: () => void;
   totalMoves?: number;
   isGameFinished?: boolean;
+  gameStatus?: string;
 }
 
 function ScoreRings({ score, color }: { score: number; color: PlayerColor }) {
@@ -72,11 +73,15 @@ function ScoreRings({ score, color }: { score: number; color: PlayerColor }) {
   );
 }
 
-function PhaseLabel({ snapshot, isMyTurn, userColor }: {
+function PhaseLabel({ snapshot, isMyTurn, userColor, gameStatus }: {
   snapshot: BoardSnapshot;
   isMyTurn: boolean;
   userColor: PlayerColor;
+  gameStatus?: string;
 }) {
+  if (gameStatus === 'waiting_for_opponent') {
+    return <Badge variant="secondary" className="animate-pulse">Waiting for opponent...</Badge>;
+  }
   if (snapshot.phase === 'FINISHED') {
     return <Badge variant="secondary">Game Over</Badge>;
   }
@@ -133,6 +138,7 @@ export default function GameSidePanel({
   onStepForward,
   totalMoves,
   isGameFinished,
+  gameStatus,
 }: GameSidePanelProps) {
   const [confirmResign, setConfirmResign] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -430,10 +436,10 @@ export default function GameSidePanel({
 
         {/* Bottom bar: phase + actions */}
         <div className="flex items-center justify-between shrink-0">
-          <PhaseLabel snapshot={snapshot} isMyTurn={isMyTurn} userColor={userColor} />
+          <PhaseLabel snapshot={snapshot} isMyTurn={isMyTurn} userColor={userColor} gameStatus={gameStatus} />
 
           <div className="flex items-center gap-1">
-            {!winner && (
+            {!winner && gameStatus !== 'waiting_for_opponent' && (
               <>
                 {confirmResign ? (
                   <>

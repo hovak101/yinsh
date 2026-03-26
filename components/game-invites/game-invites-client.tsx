@@ -41,6 +41,63 @@ export default function GameInvitesClient({
     return { username: data?.username ?? 'Unknown', avatar_url: data?.avatar_url ?? null };
   }, []);
 
+  // Re-fetch all game invites from DB (catches missed realtime events)
+  const refetch = useCallback(async () => {
+    const supabase = createClient();
+
+    const [{ data: rawIncoming }, { data: rawOutgoing }] = await Promise.all([
+      supabase
+        .from('game_invites')
+        .select('id, sender_id, receiver_id, sender_color, created_at')
+        .eq('receiver_id', userId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('game_invites')
+        .select('id, sender_id, receiver_id, sender_color, created_at')
+        .eq('sender_id', userId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false }),
+    ]);
+
+    const allOpponentIds = [
+      ...(rawIncoming ?? []).map(i => i.sender_id),
+      ...(rawOutgoing ?? []).map(i => i.receiver_id),
+    ];
+    const uniqueIds = [...new Set(allOpponentIds)];
+
+    const userMap = new Map<string, { username: string; avatar_url: string | null }>();
+    if (uniqueIds.length > 0) {
+      const { data: users } = await supabase
+        .from('user_info')
+        .select('id, username, avatar_url')
+        .in('id', uniqueIds);
+      for (const u of users ?? []) {
+        userMap.set(u.id, { username: u.username, avatar_url: u.avatar_url });
+      }
+    }
+
+    setIncoming((rawIncoming ?? []).map(inv => ({
+      id: inv.id,
+      sender_id: inv.sender_id,
+      receiver_id: inv.receiver_id,
+      sender_color: inv.sender_color,
+      opponent_username: userMap.get(inv.sender_id)?.username ?? 'Unknown',
+      opponent_avatar_url: userMap.get(inv.sender_id)?.avatar_url ?? null,
+      created_at: inv.created_at,
+    })));
+
+    setOutgoing((rawOutgoing ?? []).map(inv => ({
+      id: inv.id,
+      sender_id: inv.sender_id,
+      receiver_id: inv.receiver_id,
+      sender_color: inv.sender_color,
+      opponent_username: userMap.get(inv.receiver_id)?.username ?? 'Unknown',
+      opponent_avatar_url: userMap.get(inv.receiver_id)?.avatar_url ?? null,
+      created_at: inv.created_at,
+    })));
+  }, [userId]);
+
   useEffect(() => {
     const supabase = createClient();
 
@@ -109,30 +166,13 @@ export default function GameInvitesClient({
             id: number;
             sender_id: string;
             status: string;
+            game_id: number | null;
           };
 
           // If an invite we sent was accepted, navigate to the game
-          if (row.status === 'accepted' && row.sender_id === userId) {
-            // Remove from outgoing
+          if (row.status === 'accepted' && row.sender_id === userId && row.game_id) {
             setOutgoing((prev) => prev.filter((i) => i.id !== row.id));
-            // Find the game - we need to look it up
-            (async () => {
-              const supabase = createClient();
-              // Find most recent game between the two players
-              const invite = outgoing.find((i) => i.id === row.id);
-              if (invite) {
-                const { data: game } = await supabase
-                  .from('games')
-                  .select('id')
-                  .or(`and(white_player_id.eq.${userId},black_player_id.eq.${invite.receiver_id}),and(white_player_id.eq.${invite.receiver_id},black_player_id.eq.${userId})`)
-                  .order('started_at', { ascending: false })
-                  .limit(1)
-                  .maybeSingle();
-                if (game) {
-                  router.push(`/game/${game.id}`);
-                }
-              }
-            })();
+            router.push(`/game/${row.game_id}`);
           }
 
           // Remove from lists if no longer pending
@@ -142,12 +182,22 @@ export default function GameInvitesClient({
           }
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          refetch();
+        }
+      });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [userId, fetchUserInfo, router, outgoing]);
+  }, [userId, fetchUserInfo, router, refetch]);
+
+  // Polling fallback: re-fetch every 30s in case realtime silently disconnects
+  useEffect(() => {
+    const id = setInterval(refetch, 30_000);
+    return () => clearInterval(id);
+  }, [refetch]);
 
   const handleAccept = async (inviteId: number) => {
     setLoadingId(inviteId);

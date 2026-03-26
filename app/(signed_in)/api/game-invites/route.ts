@@ -34,6 +34,26 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: 'A pending invite already exists between you and this player' }, { status: 409 });
   }
 
+  // Create the game immediately with status 'waiting_for_opponent'
+  const white_player_id = current_user_color === 'white' ? user.id : opponent_id;
+  const black_player_id = current_user_color === 'black' ? user.id : opponent_id;
+
+  const { data: game, error: gameError } = await supabase
+    .from('games')
+    .insert({
+      white_player_id,
+      black_player_id,
+      status: 'waiting_for_opponent',
+      game_mode: game_mode ?? 'standard',
+      started_at: null,
+    })
+    .select('id')
+    .single();
+
+  if (gameError || !game) {
+    return Response.json({ error: gameError?.message ?? 'Failed to create game' }, { status: 500 });
+  }
+
   const { data, error } = await supabase
     .from('game_invites')
     .insert({
@@ -42,15 +62,18 @@ export async function POST(request: NextRequest) {
       sender_color: current_user_color,
       game_mode: game_mode ?? 'standard',
       status: 'pending',
+      game_id: game.id,
     })
     .select('id')
     .single();
 
   if (error || !data) {
+    // Clean up the game if invite creation fails
+    await supabase.from('games').delete().eq('id', game.id);
     return Response.json({ error: error?.message ?? 'Failed to create invite' }, { status: 500 });
   }
 
-  return Response.json({ invite_id: data.id });
+  return Response.json({ invite_id: data.id, game_id: game.id });
 }
 
 // Accept or decline an invite
@@ -83,27 +106,17 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (action === 'decline') {
+    // Clean up the linked game
+    if (invite.game_id) {
+      await supabase.from('games').delete().eq('id', invite.game_id);
+    }
     await supabase.from('game_invites').delete().eq('id', invite_id);
     return Response.json({ success: true });
   }
 
-  // Accept: create the game and delete the invite
-  const white_player_id = invite.sender_color === 'white' ? invite.sender_id : invite.receiver_id;
-  const black_player_id = invite.sender_color === 'black' ? invite.sender_id : invite.receiver_id;
-
-  const { data: game, error: gameError } = await supabase
-    .from('games')
-    .insert({
-      white_player_id,
-      black_player_id,
-      status: 'pending',
-      game_mode: invite.game_mode ?? 'standard',
-    })
-    .select('id')
-    .single();
-
-  if (gameError || !game) {
-    return Response.json({ error: gameError?.message ?? 'Failed to create game' }, { status: 500 });
+  // Accept: game already exists, just update invite status
+  if (!invite.game_id) {
+    return Response.json({ error: 'Invite has no linked game' }, { status: 500 });
   }
 
   // Update invite status so the sender gets notified via realtime
@@ -112,7 +125,7 @@ export async function PATCH(request: NextRequest) {
     .update({ status: 'accepted' })
     .eq('id', invite_id);
 
-  return Response.json({ game_id: game.id });
+  return Response.json({ game_id: invite.game_id });
 }
 
 // Cancel a sent invite
@@ -127,7 +140,7 @@ export async function DELETE(request: NextRequest) {
 
   const { data: invite } = await supabase
     .from('game_invites')
-    .select('sender_id')
+    .select('sender_id, game_id')
     .eq('id', invite_id)
     .single();
 
@@ -135,6 +148,10 @@ export async function DELETE(request: NextRequest) {
     return Response.json({ error: 'Invite not found or not yours to cancel' }, { status: 404 });
   }
 
+  // Clean up the linked game
+  if (invite.game_id) {
+    await supabase.from('games').delete().eq('id', invite.game_id);
+  }
   await supabase.from('game_invites').delete().eq('id', invite_id);
   return Response.json({ success: true });
 }

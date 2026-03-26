@@ -39,6 +39,58 @@ export default function HomeNotificationsClient({
     return { username: data?.username ?? 'Unknown', avatar_url: data?.avatar_url ?? null };
   }, []);
 
+  // Re-fetch all notification data from DB (catches missed realtime events)
+  const refetch = useCallback(async () => {
+    const supabase = createClient();
+
+    const [{ data: rawInvites }, { data: rawRequests }] = await Promise.all([
+      supabase
+        .from('game_invites')
+        .select('id, sender_id, receiver_id, sender_color, created_at')
+        .eq('receiver_id', userId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('friend_requests')
+        .select('id, sender_id')
+        .eq('receiver_id', userId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false }),
+    ]);
+
+    const allSenderIds = [
+      ...(rawInvites ?? []).map(i => i.sender_id),
+      ...(rawRequests ?? []).map(r => r.sender_id),
+    ];
+    const uniqueIds = [...new Set(allSenderIds)];
+
+    const userMap = new Map<string, { username: string; avatar_url: string | null }>();
+    if (uniqueIds.length > 0) {
+      const { data: users } = await supabase
+        .from('user_info')
+        .select('id, username, avatar_url')
+        .in('id', uniqueIds);
+      for (const u of users ?? []) {
+        userMap.set(u.id, { username: u.username, avatar_url: u.avatar_url });
+      }
+    }
+
+    setGameInvites((rawInvites ?? []).map(inv => ({
+      id: inv.id,
+      sender_id: inv.sender_id,
+      receiver_id: inv.receiver_id,
+      sender_color: inv.sender_color,
+      opponent_username: userMap.get(inv.sender_id)?.username ?? 'Unknown',
+      opponent_avatar_url: userMap.get(inv.sender_id)?.avatar_url ?? null,
+      created_at: inv.created_at,
+    })));
+
+    setFriendRequests((rawRequests ?? []).map(req => ({
+      id: req.id,
+      username: userMap.get(req.sender_id)?.username ?? 'Unknown',
+    })));
+  }, [userId]);
+
   useEffect(() => {
     const supabase = createClient();
 
@@ -105,10 +157,20 @@ export default function HomeNotificationsClient({
           setFriendRequests((prev) => prev.filter((r) => r.id !== oldId));
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          refetch();
+        }
+      });
 
     return () => { supabase.removeChannel(channel); };
-  }, [userId, fetchUserInfo]);
+  }, [userId, fetchUserInfo, refetch]);
+
+  // Polling fallback: re-fetch every 30s in case realtime silently disconnects
+  useEffect(() => {
+    const id = setInterval(refetch, 30_000);
+    return () => clearInterval(id);
+  }, [refetch]);
 
   const handleAcceptGame = async (inviteId: number) => {
     setLoadingGameId(inviteId);
@@ -177,7 +239,7 @@ export default function HomeNotificationsClient({
                 loadingId={loadingGameId}
                 onAccept={handleAcceptGame}
                 onDecline={handleDeclineGame}
-                onCancel={() => {}}
+                onCancel={async () => {}}
               />
             ) : (
               <p className="text-xs text-muted-foreground px-1">No game invites</p>
@@ -194,7 +256,7 @@ export default function HomeNotificationsClient({
                 outgoing={[]}
                 onAccept={handleAcceptFriend}
                 onReject={handleRejectFriend}
-                onCancel={() => {}}
+                onCancel={async () => {}}
               />
             ) : (
               <p className="text-xs text-muted-foreground px-1">No friend requests</p>

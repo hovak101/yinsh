@@ -60,6 +60,7 @@ async function GameLoader({ id }: { id: string }) {
       gameId={Number(id)}
       userColor={userColor as 'WHITE' | 'BLACK'}
       players={players}
+      initialGameStatus={game.status ?? 'in_progress'}
     />
   );
 }

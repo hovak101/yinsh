@@ -91,6 +91,54 @@ export type Database = {
           },
         ]
       }
+      game_invites: {
+        Row: {
+          created_at: string
+          game_id: number | null
+          game_mode: string
+          id: number
+          receiver_id: string
+          sender_color: string
+          sender_id: string
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          game_id?: number | null
+          game_mode?: string
+          id?: number
+          receiver_id: string
+          sender_color?: string
+          sender_id: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          game_id?: number | null
+          game_mode?: string
+          id?: number
+          receiver_id?: string
+          sender_color?: string
+          sender_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_invites_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_invites_game_mode_fkey"
+            columns: ["game_mode"]
+            isOneToOne: false
+            referencedRelation: "game_modes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       game_modes: {
         Row: {
           created_at: string

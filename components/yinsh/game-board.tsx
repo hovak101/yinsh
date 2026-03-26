@@ -24,10 +24,12 @@ export default function GameBoard({
   gameId,
   userColor,
   players,
+  initialGameStatus = 'in_progress',
 }: {
   gameId: number;
   userColor: PlayerColor;
   players: { white: PlayerInfo; black: PlayerInfo };
+  initialGameStatus?: string;
 }) {
   const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
   const [uiMode, setUiMode] = useState<UIMode>({ type: 'idle' });
@@ -40,8 +42,10 @@ export default function GameBoard({
   const [snapshots, setSnapshots] = useState<BoardSnapshot[]>([]);
   const [snapshotLastMoves, setSnapshotLastMoves] = useState<LastMove[]>([]);
   const [viewingIndex, setViewingIndex] = useState<number | null>(null);
+  const [gameStatus, setGameStatus] = useState(initialGameStatus);
   const boardRef = useRef<YinshBoard | null>(null);
   const submittingRef = useRef(false);
+  const startingRef = useRef(false);
   const emptySnapshot = useMemo(() => new YinshBoard().getState(), []);
 
   const loadBoard = useCallback(async () => {
@@ -102,6 +106,11 @@ export default function GameBoard({
     setHistory(builtHistory);
     setSnapshots(builtSnapshots);
     setSnapshotLastMoves(builtLastMoves);
+
+    // Track game status
+    if (gameRecord?.status) {
+      setGameStatus(gameRecord.status);
+    }
 
     if (gameRecord?.status === 'finished') {
       // Preserve review position if user is already browsing; start at beginning on initial load
@@ -245,6 +254,50 @@ export default function GameBoard({
     return () => { supabase.removeChannel(channel); };
   }, [gameId, loadBoard]);
 
+  // Presence tracking: detect when both players are on the game page
+  useEffect(() => {
+    // Only track presence when game hasn't started yet
+    if (gameStatus !== 'waiting_for_opponent') return;
+
+    const supabase = createClient();
+    const myId = userColor === 'WHITE' ? players.white.id : players.black.id;
+    const opponentId = userColor === 'WHITE' ? players.black.id : players.white.id;
+
+    const channel = supabase.channel(`game-presence:${gameId}`, {
+      config: { presence: { key: myId } },
+    });
+
+    channel.on('presence', { event: 'sync' }, () => {
+      const state = channel.presenceState();
+      const presentIds = Object.keys(state);
+      const bothPresent = presentIds.includes(myId) && presentIds.includes(opponentId);
+
+      if (bothPresent && !startingRef.current) {
+        startingRef.current = true;
+        fetch('/api/game/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ game_id: gameId }),
+        }).then(res => {
+          if (res.ok) {
+            setGameStatus('in_progress');
+          }
+          startingRef.current = false;
+        }).catch(() => {
+          startingRef.current = false;
+        });
+      }
+    });
+
+    channel.subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        await channel.track({ user_id: myId, online_at: new Date().toISOString() });
+      }
+    });
+
+    return () => { supabase.removeChannel(channel); };
+  }, [gameId, gameStatus, userColor, players.white.id, players.black.id]);
+
   const currentPlayer = snapshot?.currentPlayer ?? null;
   const phase = snapshot?.phase ?? null;
 
@@ -314,7 +367,8 @@ export default function GameBoard({
   const displayedLastMove = viewingIndex === -1
     ? null
     : isViewingHistory ? snapshotLastMoves[viewingIndex] : lastMove;
-  const effectiveIsMyTurn = isViewingHistory ? false : snapshot.currentPlayer === userColor;
+  const gameStarted = gameStatus === 'in_progress' || gameStatus === 'finished';
+  const effectiveIsMyTurn = isViewingHistory ? false : (gameStarted && snapshot.currentPlayer === userColor);
 
   // Computed values (use displayedSnapshot for rendering)
   const validDests =
@@ -355,6 +409,7 @@ export default function GameBoard({
 
   const handleCellClick = (cell: CubeCoord) => {
     if (isViewingHistory) return;
+    if (!gameStarted) return;
     if (snapshot.currentPlayer !== userColor) return;
 
     const key = cubeKey(cell);
@@ -435,6 +490,7 @@ export default function GameBoard({
         onStepForward={stepForward}
         totalMoves={snapshots.length}
         isGameFinished={!!dbGameOver || snapshot.phase === 'FINISHED'}
+        gameStatus={gameStatus}
       />
       </div>
       <div className="order-1 md:order-last flex-1 min-h-0">

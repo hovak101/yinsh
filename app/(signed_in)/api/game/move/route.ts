@@ -44,6 +44,9 @@ export async function POST(request: NextRequest) {
   if (game.status === 'finished') {
     return Response.json({ error: 'Game is already finished' }, { status: 409 });
   }
+  if (game.status === 'waiting_for_opponent') {
+    return Response.json({ error: 'Game has not started yet' }, { status: 409 });
+  }
 
   // 4. Authorisation
   const isWhite = game.white_player_id === user.id;
