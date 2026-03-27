@@ -37,7 +37,7 @@ export default function Home() {
           <div className="flex gap-3 justify-center mt-8">
             <Link
               href="/auth/sign-up"
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-white/15 text-white font-medium text-sm hover:bg-white/25 transition-colors backdrop-blur-sm"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-card text-card-foreground font-semibold text-sm hover:bg-card/90 transition-colors shadow-lg"
             >
               <Swords className="h-4 w-4" /> Play Now
             </Link>
@@ -103,7 +103,7 @@ export default function Home() {
         <p className="text-white/50 text-sm mb-4">Ready?</p>
         <Link
           href="/auth/sign-up"
-          className="inline-flex items-center gap-2 px-8 py-3 rounded-full bg-white/15 text-white font-medium hover:bg-white/25 transition-colors backdrop-blur-sm"
+          className="inline-flex items-center gap-2 px-8 py-3 rounded-full bg-card text-card-foreground font-semibold hover:bg-card/90 transition-colors shadow-lg"
         >
           <Swords className="h-4 w-4" /> Create Account
         </Link>
@@ -126,10 +126,10 @@ function FeatureCard({
   description: string;
 }) {
   return (
-    <div className="rounded-2xl bg-white/5 backdrop-blur-sm p-5 border border-white/10">
-      <div className="text-white/70 mb-3">{icon}</div>
-      <h3 className="text-sm font-bold text-white/90 mb-1">{title}</h3>
-      <p className="text-xs text-white/50 leading-relaxed">{description}</p>
+    <div className="rounded-2xl bg-card p-5 border border-border shadow-lg">
+      <div className="text-card-foreground/70 mb-3">{icon}</div>
+      <h3 className="text-sm font-bold text-card-foreground mb-1">{title}</h3>
+      <p className="text-xs text-muted-foreground leading-relaxed">{description}</p>
     </div>
   );
 }

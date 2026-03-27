@@ -18,7 +18,7 @@ export default function SidebarNav() {
 
   return (
     <div
-      className="fixed left-3 top-3 bottom-3 w-14 rounded-xl border border-white/15 backdrop-brightness-75 bg-[rgba(60,30,8,0.65)] flex flex-col items-center justify-between py-4 z-50"
+      className="fixed left-3 top-3 bottom-3 w-14 rounded-xl border border-white/15 backdrop-brightness-75 bg-[rgba(60,30,8,0.65)] dark:bg-[rgba(40,22,8,0.85)] flex flex-col items-center justify-between py-4 z-50"
       style={{
         boxShadow: [
           'inset 0 1px 0 rgba(255,255,255,0.12)',

@@ -1,8 +1,8 @@
 export function WoodBackground() {
   return (
     <div className="fixed inset-0 -z-10 wood-texture">
-      <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"
-        style={{ mixBlendMode: 'soft-light', opacity: 0.5 }}>
+      <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-50 dark:opacity-[0.15]" preserveAspectRatio="none"
+        style={{ mixBlendMode: 'soft-light' }}>
         <filter id="globalWoodGrain">
           <feTurbulence type="fractalNoise" baseFrequency="0.02 0.5" numOctaves={5} seed={2}
             stitchTiles="stitch" result="fine" />

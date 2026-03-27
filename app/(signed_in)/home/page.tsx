@@ -162,7 +162,7 @@ export default async function HomePage() {
       {/* Column 1: Profile + Friend Leaderboard */}
       <div className="flex flex-col gap-4 min-h-0">
         {/* Profile */}
-        <div className="bg-card rounded-2xl shadow-sm">
+        <div className="bg-card rounded-2xl shadow-lg">
           <Link
             href={`/member/${username}`}
             className="flex flex-row items-center gap-3 p-4 rounded-2xl hover:bg-secondary/60 transition-colors"
@@ -194,7 +194,7 @@ export default async function HomePage() {
 
       {/* Column 2: Actions */}
       <div className="flex flex-col gap-3">
-        <div className="bg-card rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+        <div className="bg-card rounded-2xl p-4 shadow-lg flex flex-col gap-3">
           <InlineSearchBar />
           <Button variant="outline" size="lg" className="w-full" asChild>
             <Link href="/friends">
@@ -225,7 +225,7 @@ export default async function HomePage() {
       </div>
 
       {/* Column 3: Notifications */}
-      <div className="bg-card rounded-2xl p-4 shadow-sm min-h-0">
+      <div className="bg-card rounded-2xl p-4 shadow-lg min-h-0">
         <HomeNotificationsClient
           userId={user.id}
           initialGameInvites={initialGameInvites}

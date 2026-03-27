@@ -17,7 +17,7 @@ interface FriendLeaderboardProps {
 
 export default function FriendLeaderboard({ entries }: FriendLeaderboardProps) {
   return (
-    <div className="flex flex-col gap-2 flex-1 min-h-0 p-4 bg-card rounded-2xl shadow-sm">
+    <div className="flex flex-col gap-2 flex-1 min-h-0 p-4 bg-card rounded-2xl shadow-lg">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2">
           <Trophy className="h-4 w-4" /> Friends Leaderboard

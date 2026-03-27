@@ -244,7 +244,7 @@ export default function ProfileView({ profile, friends, ratings, gameModes, game
   return (
     <div className="w-full max-w-2xl mx-auto flex flex-col gap-6">
       {/* Header + Bio */}
-      <div className="bg-card rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+      <div className="bg-card rounded-2xl p-5 shadow-lg flex flex-col gap-4">
       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
         {/* Avatar */}
         <div className="relative flex-shrink-0">
@@ -353,7 +353,7 @@ export default function ProfileView({ profile, friends, ratings, gameModes, game
       </div>
 
       {/* Ratings + Rating History */}
-      <div className="bg-card rounded-2xl p-4 shadow-sm flex flex-col gap-4">
+      <div className="bg-card rounded-2xl p-4 shadow-lg flex flex-col gap-4">
         <div>
           <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
             <Trophy className="h-4 w-4" /> Ratings
@@ -393,7 +393,7 @@ export default function ProfileView({ profile, friends, ratings, gameModes, game
       </div>
 
       {/* Game History */}
-      <div className="bg-card rounded-2xl p-4 shadow-sm">
+      <div className="bg-card rounded-2xl p-4 shadow-lg">
         <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
           <Swords className="h-4 w-4" /> Game History
         </h2>
@@ -429,7 +429,7 @@ export default function ProfileView({ profile, friends, ratings, gameModes, game
       </div>
 
       {/* Friends */}
-      <div className="bg-card rounded-2xl p-4 shadow-sm">
+      <div className="bg-card rounded-2xl p-4 shadow-lg">
         <h2 className="text-sm font-semibold tracking-tight flex items-center gap-2 mb-2">
           <Users className="h-4 w-4" /> Friends ({friendsList.length})
         </h2>

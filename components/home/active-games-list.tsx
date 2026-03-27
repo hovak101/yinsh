@@ -91,7 +91,7 @@ export default function ActiveGamesList({ userId, initialGames }: ActiveGamesLis
   if (games.length === 0) return null;
 
   return (
-    <div className="bg-card rounded-2xl shadow-sm overflow-hidden">
+    <div className="bg-card rounded-2xl shadow-lg overflow-hidden">
       <div className="px-4 pt-3 pb-2">
         <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-1.5">
           <Swords className="h-3.5 w-3.5" /> Active Games

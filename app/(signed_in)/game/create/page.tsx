@@ -190,7 +190,7 @@ function CreateGameForm() {
           </Button>
           <h1 className="text-lg font-bold tracking-tight">Create Game</h1>
         </div>
-        <div className="bg-card rounded-2xl p-6 shadow-sm text-center">
+        <div className="bg-card rounded-2xl p-6 shadow-lg text-center">
           <Swords className="h-8 w-8 mx-auto mb-3 text-primary" />
           <h2 className="font-bold mb-2">You have an active game</h2>
           <p className="text-sm text-muted-foreground mb-4">
@@ -215,7 +215,7 @@ function CreateGameForm() {
         <h1 className="text-lg font-bold tracking-tight">Create Game</h1>
       </div>
 
-      <div className="bg-card rounded-2xl shadow-sm overflow-hidden">
+      <div className="bg-card rounded-2xl shadow-lg overflow-hidden">
         {/* Step 1: Select opponent (or show selected) */}
         {selectedId ? (
           <div className="p-4 border-b border-border">
