@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
-import { BookUser, Swords } from 'lucide-react';
+import { BookUser, Swords, GraduationCap } from 'lucide-react';
 import InlineSearchBar from '@/components/search/inline-search-bar';
 import FriendLeaderboard from '@/components/home/friend-leaderboard';
 import HomeNotificationsClient from '@/components/home/home-notifications-client';
@@ -215,6 +215,12 @@ export default async function HomePage() {
             </Button>
           )}
         </div>
+        <Link
+          href="/tutorial"
+          className="flex items-center justify-center gap-2 py-2 text-sm font-medium text-white/70 hover:text-white/90 transition-colors"
+        >
+          <GraduationCap className="h-4 w-4" /> Learn to Play
+        </Link>
         <ActiveGamesList userId={user.id} initialGames={initialActiveGames} />
       </div>
 

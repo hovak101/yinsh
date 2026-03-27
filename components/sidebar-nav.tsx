@@ -1,9 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { LogOut } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 
 export default function SidebarNav() {
+  const router = useRouter();
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.refresh();
+    router.push("/auth/login");
+  };
+
   return (
     <div
       className="fixed left-3 top-3 bottom-3 w-14 rounded-xl border border-white/15 backdrop-brightness-75 bg-[rgba(60,30,8,0.65)] flex flex-col items-center justify-between py-4 z-50"
@@ -26,8 +38,16 @@ export default function SidebarNav() {
       >
         Y
       </Link>
-      <div className="[&_button_svg]:text-white/75 [&_button:hover_svg]:text-white">
-        <ThemeSwitcher />
+      <div className="flex flex-col items-center gap-2">
+        <div className="[&_button_svg]:text-white/75 [&_button:hover_svg]:text-white">
+          <ThemeSwitcher />
+        </div>
+        <button
+          onClick={handleSignOut}
+          className="p-2 rounded-md text-white/50 hover:text-white transition-colors"
+        >
+          <LogOut className="h-4 w-4" />
+        </button>
       </div>
     </div>
   );

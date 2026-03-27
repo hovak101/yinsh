@@ -163,6 +163,7 @@ export default function YinshBoardSVG({
           const isMyRingHoverable = isMyTurn && snapshot.phase === 'MAIN'
             && uiMode.type === 'idle' && content === myRing;
           const isRemovableRing = isMyTurn && snapshot.phase === 'REMOVE_RING' && content === myRing;
+          const isSetupPlaceable = isMyTurn && snapshot.phase === 'SETUP' && !content;
 
           return (
             <g
@@ -172,7 +173,7 @@ export default function YinshBoardSVG({
               onMouseLeave={() => onCellHover(null)}
               style={{
                 cursor: 'pointer',
-                ...((isMyRingHoverable || isRemovableRing) && isHovered ? {
+                ...((isMyRingHoverable || isRemovableRing || isSetupPlaceable) && isHovered ? {
                   transform: `scale(1.08)`,
                   transformOrigin: `${x}px ${y}px`,
                   transition: 'transform 0.15s ease',
@@ -222,12 +223,18 @@ export default function YinshBoardSVG({
               )}
 
               {/* SETUP ghost ring preview */}
-              {isHovered && isMyTurn && snapshot.phase === 'SETUP' && !content && (
-                <circle cx={x} cy={y} r={11 * PIECE_SCALE}
-                  fill="none"
-                  stroke={userColor === 'WHITE' ? 'hsl(var(--white-player))' : 'hsl(var(--black-player))'}
-                  strokeWidth={4 * PIECE_SCALE} opacity={0.4}
-                />
+              {isHovered && isSetupPlaceable && (
+                <>
+                  <circle cx={x} cy={y} r={10 * PIECE_SCALE}
+                    fill={userColor === 'WHITE' ? 'hsl(var(--white-player))' : 'hsl(var(--black-player))'}
+                    opacity={0.12}
+                  />
+                  <circle cx={x} cy={y} r={11 * PIECE_SCALE}
+                    fill="none"
+                    stroke={userColor === 'WHITE' ? 'hsl(var(--white-player))' : 'hsl(var(--black-player))'}
+                    strokeWidth={4 * PIECE_SCALE} opacity={0.5}
+                  />
+                </>
               )}
 
               {/* MAIN idle: highlight own ring on hover */}
