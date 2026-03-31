@@ -70,8 +70,6 @@ export default function GameBoard({
   // from reverting broadcast/optimistic updates.
   const localSeqRef = useRef(0);
   const gameStatusRef = useRef(initialGameStatus);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const [panelHeight, setPanelHeight] = useState(0);
   const emptySnapshot = useMemo(() => new YinshBoard().getState(), []);
   const router = useRouter();
   const myId = userColor === 'WHITE' ? players.white.id : players.black.id;
@@ -580,17 +578,6 @@ export default function GameBoard({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [stepBack, stepForward]);
 
-  // Measure the panel's rendered height so the board can size itself to the remaining space
-  useEffect(() => {
-    const el = panelRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      setPanelHeight(entry.contentRect.height);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
   // Loading state
   if (!snapshot) {
     return (
@@ -738,7 +725,7 @@ export default function GameBoard({
   };
 
   return (
-    <div className="fixed inset-0 z-50 wood-texture flex flex-col md:flex-row items-center md:justify-start h-screen py-2 md:py-4">
+    <div className="fixed inset-0 z-50 wood-texture flex flex-col md:flex-row h-screen py-2 md:py-4">
       {/* Procedural wood grain — full viewport */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"
         style={{ mixBlendMode: 'soft-light', opacity: 0.5 }}>
@@ -752,7 +739,7 @@ export default function GameBoard({
         </filter>
         <rect width="100%" height="100%" filter="url(#woodGrain)" />
       </svg>
-      <div ref={panelRef} className="order-2 md:order-first px-2 md:ml-4 w-full md:w-auto md:shrink-0 max-h-[40vh] md:max-h-none md:h-full self-stretch relative z-10 overflow-hidden">
+      <div className="order-2 md:order-first px-2 md:ml-4 w-full md:w-auto shrink-0 max-h-[40vh] md:max-h-none overflow-hidden relative z-10">
       <GameSidePanel
         players={players}
         snapshot={snapshot}
@@ -779,10 +766,7 @@ export default function GameBoard({
         clockLastMoveAt={clockLastMoveAt}
       />
       </div>
-      <div
-        className="order-1 md:order-last w-full flex flex-col md:flex-1 md:min-h-0 md:self-stretch"
-        style={panelHeight > 0 ? { height: `calc(100vh - ${panelHeight}px - 1rem)` } : undefined}
-      >
+      <div className="order-1 md:order-last flex-1 min-h-0 min-w-0 flex flex-col">
       <YinshBoardSVG
         snapshot={displayedSnapshot}
         validDestSet={validDestSet}
