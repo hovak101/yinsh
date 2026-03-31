@@ -225,7 +225,7 @@ export default function LocalGameBoard({
   };
 
   return (
-    <div className="fixed inset-0 z-50 wood-texture flex flex-col md:flex-row items-center md:items-center md:justify-start h-screen py-2 md:py-4">
+    <div className="fixed inset-0 z-50 wood-texture flex flex-col md:flex-row h-screen py-2 md:py-4">
       <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"
         style={{ mixBlendMode: 'soft-light', opacity: 0.5 }}>
         <filter id="localWoodGrain">
@@ -238,7 +238,7 @@ export default function LocalGameBoard({
         </filter>
         <rect width="100%" height="100%" filter="url(#localWoodGrain)" />
       </svg>
-      <div className="order-2 md:order-first px-2 md:ml-4 w-full md:w-auto md:shrink-0 max-h-[40vh] md:max-h-none md:h-full self-stretch isolate">
+      <div className="order-2 md:order-first px-2 md:ml-4 w-full md:w-auto shrink-0 max-h-[40vh] md:max-h-none overflow-hidden relative z-10">
         {sideContent ? (
           <div className="w-full md:w-72 shrink-0 rounded-xl border bg-card shadow-lg flex flex-col h-full">
             <div className="p-4 flex flex-col flex-1 min-h-0">
@@ -266,7 +266,7 @@ export default function LocalGameBoard({
           />
         )}
       </div>
-      <div className="order-1 md:order-last flex-1 min-h-0 relative">
+      <div className="order-1 md:order-last flex-1 min-h-0 min-w-0 flex flex-col">
         {snapshot.phase !== 'SETUP' && snapshot.phase !== 'FINISHED' && (
           <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 px-3 py-1 rounded-full bg-black/50 backdrop-blur-sm text-xs font-medium"
             style={{ color: currentPlayer === 'WHITE' ? 'hsl(var(--white-player))' : 'hsl(var(--black-player))' }}>
