@@ -50,6 +50,10 @@ interface GameSidePanelProps {
   gameStatus?: string;
   timeRemaining?: number | null;
   onCancel?: () => void;
+  isTimed?: boolean;
+  whiteTimeMs?: number | null;
+  blackTimeMs?: number | null;
+  clockLastMoveAt?: string | null;
 }
 
 function ScoreRings({ score, color }: { score: number; color: PlayerColor }) {
@@ -75,6 +79,45 @@ function ScoreRings({ score, color }: { score: number; color: PlayerColor }) {
   );
 }
 
+function ChessClock({ timeMs, isActive, clockLastMoveAt }: {
+  timeMs: number | null;
+  isActive: boolean;
+  clockLastMoveAt?: string | null;
+}) {
+  const [display, setDisplay] = useState(timeMs ?? 0);
+
+  useEffect(() => {
+    if (!isActive || timeMs == null) {
+      setDisplay(timeMs ?? 0);
+      return;
+    }
+
+    const update = () => {
+      const elapsed = clockLastMoveAt ? Date.now() - new Date(clockLastMoveAt).getTime() : 0;
+      setDisplay(Math.max(0, timeMs - elapsed));
+    };
+    update();
+    const id = setInterval(update, 100);
+    return () => clearInterval(id);
+  }, [timeMs, isActive, clockLastMoveAt]);
+
+  const totalSecs = Math.ceil(display / 1000);
+  const mins = Math.floor(totalSecs / 60);
+  const secs = totalSecs % 60;
+  const isLow = display < 30000 && display > 0;
+  const isExpired = display <= 0 && isActive;
+
+  return (
+    <span className={`font-mono text-sm font-bold tabular-nums ${
+      isExpired ? 'text-destructive' :
+      isLow && isActive ? 'text-destructive animate-pulse' :
+      isActive ? 'text-foreground' : 'text-muted-foreground'
+    }`}>
+      {mins}:{secs.toString().padStart(2, '0')}
+    </span>
+  );
+}
+
 function PhaseLabel({ snapshot, isMyTurn, userColor, gameStatus, timeRemaining }: {
   snapshot: BoardSnapshot;
   isMyTurn: boolean;
@@ -93,7 +136,7 @@ function PhaseLabel({ snapshot, isMyTurn, userColor, gameStatus, timeRemaining }
       </Badge>
     );
   }
-  if (snapshot.phase === 'FINISHED') {
+  if (snapshot.phase === 'FINISHED' || gameStatus === 'finished') {
     return <Badge variant="secondary">Game Over</Badge>;
   }
   if (snapshot.phase === 'SETUP') {
@@ -152,6 +195,10 @@ export default function GameSidePanel({
   gameStatus,
   timeRemaining,
   onCancel,
+  isTimed,
+  whiteTimeMs,
+  blackTimeMs,
+  clockLastMoveAt,
 }: GameSidePanelProps) {
   const [confirmResign, setConfirmResign] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -243,7 +290,7 @@ export default function GameSidePanel({
   }, [history]);
 
   return (
-    <Card className="w-full md:w-72 shrink-0 rounded-xl border bg-card shadow-lg flex flex-col h-full">
+    <Card className="w-full md:w-56 lg:w-72 shrink-0 rounded-xl border bg-card shadow-lg flex flex-col h-full">
       <CardContent className="p-4 flex flex-col gap-3 flex-1 min-h-0">
         {/* Opponent card */}
         <div className="flex items-center gap-3 p-3 rounded-lg shrink-0">
@@ -282,11 +329,20 @@ export default function GameSidePanel({
               )}
             </div>
           </div>
-          <ScoreRings score={opponentScore} color={opponentColor} />
+          <div className="flex flex-col items-end gap-1">
+            <ScoreRings score={opponentScore} color={opponentColor} />
+            {isTimed && gameStatus !== 'waiting_for_opponent' && (
+              <ChessClock
+                timeMs={opponentColor === 'WHITE' ? whiteTimeMs ?? null : blackTimeMs ?? null}
+                isActive={!winner && snapshot.currentPlayer === opponentColor && gameStatus === 'in_progress'}
+                clockLastMoveAt={clockLastMoveAt}
+              />
+            )}
+          </div>
         </div>
 
-        {/* Game history */}
-        <div className="flex-1 overflow-y-auto min-h-0 rounded-lg bg-muted/30 p-2">
+        {/* Game history — hidden on mobile to maximize board space */}
+        <div className="hidden md:block flex-1 overflow-y-auto min-h-0 rounded-lg bg-muted/30 p-2">
           {history.length === 0 ? (
             <div className="text-xs text-muted-foreground text-center py-4">No moves yet</div>
           ) : (
@@ -378,6 +434,16 @@ export default function GameSidePanel({
           )}
         </div>
 
+        {/* Mobile-only "Return to Live" / "Jump to End" (history is hidden on mobile) */}
+        {viewingIndex != null && (
+          <button
+            onClick={onReturnToLive}
+            className="md:hidden w-full py-1.5 text-xs font-medium rounded-lg bg-[hsl(var(--move-highlight))] text-black hover:opacity-90 transition-opacity shrink-0"
+          >
+            {isGameFinished ? 'Jump to End' : 'Return to Live'}
+          </button>
+        )}
+
         {/* Step navigation bar */}
         <div className="flex items-center justify-between gap-2 shrink-0 px-1">
           <Button
@@ -444,7 +510,16 @@ export default function GameSidePanel({
               )}
             </div>
           </div>
-          <ScoreRings score={myScore} color={userColor} />
+          <div className="flex flex-col items-end gap-1">
+            <ScoreRings score={myScore} color={userColor} />
+            {isTimed && gameStatus !== 'waiting_for_opponent' && (
+              <ChessClock
+                timeMs={userColor === 'WHITE' ? whiteTimeMs ?? null : blackTimeMs ?? null}
+                isActive={!winner && snapshot.currentPlayer === userColor && gameStatus === 'in_progress'}
+                clockLastMoveAt={clockLastMoveAt}
+              />
+            )}
+          </div>
         </div>
 
         {/* Bottom bar: phase + actions */}

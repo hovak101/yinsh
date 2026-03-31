@@ -46,7 +46,7 @@ export default function HomeNotificationsClient({
     const [{ data: rawInvites }, { data: rawRequests }] = await Promise.all([
       supabase
         .from('game_invites')
-        .select('id, sender_id, receiver_id, sender_color, created_at')
+        .select('id, sender_id, receiver_id, sender_color, created_at, time_control_ms')
         .eq('receiver_id', userId)
         .eq('status', 'pending')
         .order('created_at', { ascending: false }),
@@ -83,6 +83,7 @@ export default function HomeNotificationsClient({
       opponent_username: userMap.get(inv.sender_id)?.username ?? 'Unknown',
       opponent_avatar_url: userMap.get(inv.sender_id)?.avatar_url ?? null,
       created_at: inv.created_at,
+      time_control_ms: inv.time_control_ms ?? null,
     })));
 
     setFriendRequests((rawRequests ?? []).map(req => ({
@@ -103,6 +104,7 @@ export default function HomeNotificationsClient({
           const row = payload.new as {
             id: number; sender_id: string; receiver_id: string;
             sender_color: string; status: string; created_at: string;
+            time_control_ms: number | null;
           };
           if (row.status !== 'pending' || row.receiver_id !== userId) return;
           const { username, avatar_url } = await fetchUserInfo(row.sender_id);
@@ -112,6 +114,7 @@ export default function HomeNotificationsClient({
               id: row.id, sender_id: row.sender_id, receiver_id: row.receiver_id,
               sender_color: row.sender_color, opponent_username: username,
               opponent_avatar_url: avatar_url, created_at: row.created_at,
+              time_control_ms: row.time_control_ms ?? null,
             }];
           });
         }

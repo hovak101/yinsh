@@ -36,8 +36,17 @@ function CreateGameForm() {
 
   // Game creation
   const [myColor, setMyColor] = useState<'white' | 'black'>('white');
+  const [timeControl, setTimeControl] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const TIME_OPTIONS = [
+    { label: 'No Limit', value: null },
+    { label: '5 min', value: 300000 },
+    { label: '10 min', value: 600000 },
+    { label: '15 min', value: 900000 },
+    { label: '30 min', value: 1800000 },
+  ] as const;
 
   // Active game check
   const [activeGame, setActiveGame] = useState<{ id: number; status: string; opponent_username: string } | null>(null);
@@ -152,7 +161,7 @@ function CreateGameForm() {
       const res = await fetch('/api/game-invites', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ opponent_id: selectedId, current_user_color: myColor }),
+        body: JSON.stringify({ opponent_id: selectedId, current_user_color: myColor, time_control_ms: timeControl }),
       });
 
       const data = await res.json();
@@ -232,7 +241,7 @@ function CreateGameForm() {
               </Button>
             </div>
 
-            {/* Step 2: Color selection + create */}
+            {/* Step 2: Color selection + time control + create */}
             <div className="mt-4 space-y-3">
               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">You Play</span>
               <div className="flex gap-2">
@@ -252,6 +261,22 @@ function CreateGameForm() {
                 >
                   Black
                 </Button>
+              </div>
+
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Time Control</span>
+              <div className="flex gap-1.5 flex-wrap">
+                {TIME_OPTIONS.map((opt) => (
+                  <Button
+                    key={opt.label}
+                    type="button"
+                    variant={timeControl === opt.value ? 'default' : 'outline'}
+                    size="sm"
+                    className="rounded-full text-xs"
+                    onClick={() => setTimeControl(opt.value)}
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
               </div>
 
               {error && <p className="text-sm text-destructive font-medium">{error}</p>}

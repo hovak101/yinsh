@@ -64,11 +64,11 @@ export default function YinshBoardSVG({
   const myRing = userColor === 'WHITE' ? 'WHITE_RING' : 'BLACK_RING';
 
   return (
-    <div className="relative flex items-center justify-center flex-1 min-w-0">
+    <div className="relative flex items-center justify-center flex-1 min-w-0 h-full">
       <svg
         viewBox={BOARD_VIEWBOX}
         className="w-full h-full"
-        style={{ maxHeight: 'calc(100vh - 2rem)' }}
+        style={{ maxHeight: '100%' }}
         preserveAspectRatio="xMidYMid meet"
       >
         <BoardDefs />

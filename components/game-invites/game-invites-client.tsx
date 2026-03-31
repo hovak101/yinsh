@@ -13,6 +13,7 @@ export interface GameInvite {
   opponent_username: string;
   opponent_avatar_url: string | null;
   created_at: string;
+  time_control_ms: number | null;
 }
 
 interface GameInvitesClientProps {
@@ -48,13 +49,13 @@ export default function GameInvitesClient({
     const [{ data: rawIncoming }, { data: rawOutgoing }] = await Promise.all([
       supabase
         .from('game_invites')
-        .select('id, sender_id, receiver_id, sender_color, created_at')
+        .select('id, sender_id, receiver_id, sender_color, created_at, time_control_ms')
         .eq('receiver_id', userId)
         .eq('status', 'pending')
         .order('created_at', { ascending: false }),
       supabase
         .from('game_invites')
-        .select('id, sender_id, receiver_id, sender_color, created_at')
+        .select('id, sender_id, receiver_id, sender_color, created_at, time_control_ms')
         .eq('sender_id', userId)
         .eq('status', 'pending')
         .order('created_at', { ascending: false }),
@@ -85,6 +86,7 @@ export default function GameInvitesClient({
       opponent_username: userMap.get(inv.sender_id)?.username ?? 'Unknown',
       opponent_avatar_url: userMap.get(inv.sender_id)?.avatar_url ?? null,
       created_at: inv.created_at,
+      time_control_ms: inv.time_control_ms ?? null,
     })));
 
     setOutgoing((rawOutgoing ?? []).map(inv => ({
@@ -95,6 +97,7 @@ export default function GameInvitesClient({
       opponent_username: userMap.get(inv.receiver_id)?.username ?? 'Unknown',
       opponent_avatar_url: userMap.get(inv.receiver_id)?.avatar_url ?? null,
       created_at: inv.created_at,
+      time_control_ms: inv.time_control_ms ?? null,
     })));
   }, [userId]);
 
@@ -114,6 +117,7 @@ export default function GameInvitesClient({
             sender_color: string;
             status: string;
             created_at: string;
+            time_control_ms: number | null;
           };
 
           if (row.status !== 'pending') return;
@@ -130,6 +134,7 @@ export default function GameInvitesClient({
                 opponent_username: username,
                 opponent_avatar_url: avatar_url,
                 created_at: row.created_at,
+                time_control_ms: row.time_control_ms ?? null,
               }];
             });
           } else if (row.sender_id === userId) {
@@ -144,6 +149,7 @@ export default function GameInvitesClient({
                 opponent_username: username,
                 opponent_avatar_url: avatar_url,
                 created_at: row.created_at,
+                time_control_ms: row.time_control_ms ?? null,
               }];
             });
           }

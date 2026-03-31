@@ -8,11 +8,15 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const { opponent_id, current_user_color, game_mode } = await request.json() as {
+  const { opponent_id, current_user_color, game_mode, time_control_ms } = await request.json() as {
     opponent_id: string;
     current_user_color: 'white' | 'black';
     game_mode?: string;
+    time_control_ms?: number | null;
   };
+
+  const VALID_TIME_CONTROLS = [300000, 600000, 900000, 1800000]; // 5, 10, 15, 30 minutes
+  const timeControl = time_control_ms && VALID_TIME_CONTROLS.includes(time_control_ms) ? time_control_ms : null;
 
   if (!opponent_id || !current_user_color) {
     return Response.json({ error: 'Missing required fields' }, { status: 400 });
@@ -75,6 +79,9 @@ export async function POST(request: NextRequest) {
       status: 'waiting_for_opponent',
       game_mode: game_mode ?? 'standard',
       started_at: null,
+      time_control_ms: timeControl,
+      white_time_remaining_ms: timeControl,
+      black_time_remaining_ms: timeControl,
     })
     .select('id')
     .single();
@@ -92,6 +99,7 @@ export async function POST(request: NextRequest) {
       game_mode: game_mode ?? 'standard',
       status: 'pending',
       game_id: game.id,
+      time_control_ms: timeControl,
     })
     .select('id')
     .single();

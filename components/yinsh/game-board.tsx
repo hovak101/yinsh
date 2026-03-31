@@ -28,6 +28,10 @@ export default function GameBoard({
   initialGameStatus = 'in_progress',
   gameCreatedAt,
   creatorId,
+  timeControlMs = null,
+  initialWhiteTimeMs = null,
+  initialBlackTimeMs = null,
+  lastMoveAt = null,
 }: {
   gameId: number;
   userColor: PlayerColor;
@@ -35,6 +39,10 @@ export default function GameBoard({
   initialGameStatus?: string;
   gameCreatedAt?: string;
   creatorId?: string;
+  timeControlMs?: number | null;
+  initialWhiteTimeMs?: number | null;
+  initialBlackTimeMs?: number | null;
+  lastMoveAt?: string | null;
 }) {
   const [snapshot, setSnapshot] = useState<BoardSnapshot | null>(null);
   const [uiMode, setUiMode] = useState<UIMode>({ type: 'idle' });
@@ -49,10 +57,21 @@ export default function GameBoard({
   const [viewingIndex, setViewingIndex] = useState<number | null>(null);
   const [gameStatus, setGameStatus] = useState(initialGameStatus);
   const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
+  const [whiteTimeMs, setWhiteTimeMs] = useState(initialWhiteTimeMs);
+  const [blackTimeMs, setBlackTimeMs] = useState(initialBlackTimeMs);
+  const [clockLastMoveAt, setClockLastMoveAt] = useState(lastMoveAt);
+  const isTimed = timeControlMs != null;
   const boardRef = useRef<YinshBoard | null>(null);
   const submittingRef = useRef(false);
   const startingRef = useRef(false);
+  const channelRef = useRef<ReturnType<ReturnType<typeof createClient>['channel']> | null>(null);
+  // Tracks how many actions the local board has applied. loadBoard() only overwrites
+  // local state when the DB has at least this many actions, preventing stale DB reads
+  // from reverting broadcast/optimistic updates.
+  const localSeqRef = useRef(0);
   const gameStatusRef = useRef(initialGameStatus);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelHeight, setPanelHeight] = useState(0);
   const emptySnapshot = useMemo(() => new YinshBoard().getState(), []);
   const router = useRouter();
   const myId = userColor === 'WHITE' ? players.white.id : players.black.id;
@@ -61,9 +80,24 @@ export default function GameBoard({
     const supabase = createClient();
     const [{ data }, { data: gameRecord }] = await Promise.all([
       supabase.from('game_actions').select('*').eq('game_id', gameId).order('sequence_number'),
-      supabase.from('games').select('status, winner_id').eq('id', gameId).single(),
+      supabase.from('games').select('status, winner_id, white_time_remaining_ms, black_time_remaining_ms, last_move_at').eq('id', gameId).single(),
     ]);
 
+    const dbActionCount = (data ?? []).length;
+
+    // Only apply DB state if it has at least as many actions as our local board.
+    // This prevents stale DB reads from reverting broadcast/optimistic updates.
+    if (dbActionCount < localSeqRef.current) {
+      // DB hasn't caught up — only check for game-ending events (resign/timeout)
+      if (gameRecord?.status === 'finished' && gameRecord.winner_id) {
+        setGameStatus('finished');
+        setDbGameOver({ winnerId: gameRecord.winner_id });
+        setOverlayDismissed(true);
+      }
+      return;
+    }
+
+    // DB is at least as current as local — apply full state
     const board = new YinshBoard();
     let lastAction: LastMove = null;
     const builtHistory: HistoryEntry[] = [];
@@ -109,6 +143,9 @@ export default function GameBoard({
       builtSnapshots.push(board.getState());
       builtLastMoves.push(lastAction);
     }
+
+    const hadNewActions = dbActionCount > localSeqRef.current;
+    localSeqRef.current = dbActionCount;
     boardRef.current = board;
     setSnapshot(board.getState());
     setLastMove(lastAction);
@@ -116,16 +153,18 @@ export default function GameBoard({
     setSnapshots(builtSnapshots);
     setSnapshotLastMoves(builtLastMoves);
 
-    // Track game status
+    // Track game status + timer state
     if (gameRecord?.status) {
       setGameStatus(gameRecord.status);
     }
+    if (isTimed && gameRecord) {
+      setWhiteTimeMs(gameRecord.white_time_remaining_ms ?? whiteTimeMs);
+      setBlackTimeMs(gameRecord.black_time_remaining_ms ?? blackTimeMs);
+      setClockLastMoveAt(gameRecord.last_move_at ?? clockLastMoveAt);
+    }
 
-    if (gameRecord?.status === 'finished') {
-      // Preserve review position if user is already browsing; start at beginning on initial load
-      setViewingIndex(prev => prev !== null ? prev : 0);
-    } else {
-      // Live games: always jump to latest state
+    // Only jump to live when genuinely new moves arrived; never for finished games
+    if (gameRecord?.status !== 'finished' && hadNewActions) {
       setViewingIndex(null);
     }
 
@@ -233,8 +272,24 @@ export default function GameBoard({
       case 'remove_row':  if (c2) boardRef.current.deleteRow(c1, c2, player); break;
       case 'remove_ring': boardRef.current.removeRing(c1, player); break;
     }
+    localSeqRef.current++;
     setSnapshot(boardRef.current.getState());
     setUiMode({ type: 'idle' });
+
+    // Optimistic timer update: deduct elapsed from mover, reset clock baseline
+    let updatedWhiteMs = whiteTimeMs;
+    let updatedBlackMs = blackTimeMs;
+    if (isTimed && clockLastMoveAt) {
+      const elapsed = Date.now() - new Date(clockLastMoveAt).getTime();
+      if (userColor === 'WHITE') {
+        updatedWhiteMs = Math.max(0, (whiteTimeMs ?? 0) - elapsed);
+      } else {
+        updatedBlackMs = Math.max(0, (blackTimeMs ?? 0) - elapsed);
+      }
+      setWhiteTimeMs(updatedWhiteMs);
+      setBlackTimeMs(updatedBlackMs);
+      setClockLastMoveAt(new Date().toISOString());
+    }
 
     // Track last move
     if (action_type === 'move_ring' && c2) {
@@ -265,19 +320,34 @@ export default function GameBoard({
       soundManager.play('game-over');
     }
 
-    // Send to server
+    // Broadcast move to opponent for instant delivery (bypasses DB round-trip)
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'game_move',
+      payload: { action_type, coord_1, coord_2: coord_2 ?? null, white_time_ms: updatedWhiteMs, black_time_ms: updatedBlackMs },
+    });
+
+    // Persist to server — localSeqRef prevents any stale loadBoard from reverting us
     submittingRef.current = true;
     const res = await fetch('/api/game/move', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ game_id: gameId, action_type, coord_1, coord_2 }),
     });
-    // Delay clearing the guard so realtime events for this action are filtered out
-    setTimeout(() => { submittingRef.current = false; }, 500);
+    submittingRef.current = false;
 
-    if (!res.ok) {
-      submittingRef.current = false;
+    if (res.ok) {
+      const data = await res.json();
+      if (isTimed && data.white_time_remaining_ms != null) {
+        setWhiteTimeMs(data.white_time_remaining_ms);
+        setBlackTimeMs(data.black_time_remaining_ms);
+        setClockLastMoveAt(new Date().toISOString());
+      }
+    } else {
+      // Server rejected — force full resync from DB
+      localSeqRef.current = 0;
       await loadBoard();
+      channelRef.current?.send({ type: 'broadcast', event: 'game_sync', payload: {} });
     }
   }
 
@@ -307,38 +377,92 @@ export default function GameBoard({
     }
   }
 
-  // Realtime subscription (game_actions inserts + games table updates)
+  // Realtime subscription: broadcast (fast path) + postgres_changes (reconciliation)
+  //
+  // Architecture:
+  //   - Broadcast delivers moves instantly (no DB round-trip)
+  //   - postgres_changes calls loadBoard() which fetches from DB
+  //   - loadBoard() has a sequence gate: it only applies DB state when the DB has
+  //     at least as many actions as our local board. This means postgres_changes can
+  //     fire freely without ever reverting a broadcast/optimistic update.
+  //   - No timeouts or suppression flags needed.
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
       .channel(`game:${gameId}`)
+      .on('broadcast', { event: 'game_move' }, (payload) => {
+        // Fast path: apply opponent's move directly without a DB round-trip
+        if (submittingRef.current || !boardRef.current) return;
+        const { action_type: at, coord_1: c1s, coord_2: c2s, white_time_ms, black_time_ms } = payload.payload;
+        if (!at || !c1s) return;
+
+        const [q1, r1] = c1s.split(',').map(Number);
+        const bc1 = axialToCube({ q: q1, r: r1 });
+        const bc2 = c2s ? (() => { const [q2, r2] = c2s.split(',').map(Number); return axialToCube({ q: q2, r: r2 }); })() : null;
+        const player = boardRef.current.getState().currentPlayer;
+
+        let moveResult;
+        switch (at) {
+          case 'place_ring':  moveResult = boardRef.current.placeRing(bc1, player); break;
+          case 'move_ring':   moveResult = bc2 ? boardRef.current.attemptMove(bc1, bc2, player) : null; break;
+          case 'remove_row':  moveResult = bc2 ? boardRef.current.deleteRow(bc1, bc2, player) : null; break;
+          case 'remove_ring': moveResult = boardRef.current.removeRing(bc1, player); break;
+        }
+        if (!moveResult?.success) {
+          // Boards diverged — force full resync
+          localSeqRef.current = 0;
+          loadBoard();
+          return;
+        }
+
+        localSeqRef.current++;
+        setSnapshot(boardRef.current.getState());
+
+        const newLastMove: LastMove = at === 'move_ring' && bc2
+          ? { type: 'move_ring', from: bc1, to: bc2, player }
+          : at === 'place_ring'
+            ? { type: 'place_ring', to: bc1, player }
+            : null;
+        setLastMove(newLastMove);
+
+        const n1 = axialToNotation(c1s);
+        const n2 = c2s ? axialToNotation(c2s) : undefined;
+        setHistory(prev => [...prev, { player, actionType: at, coord1: n1, coord2: n2 }]);
+        setSnapshots(prev => [...prev, boardRef.current!.getState()]);
+        setSnapshotLastMoves(prev => [...prev, newLastMove]);
+        setViewingIndex(null);
+
+        const soundMap: Record<string, 'place-ring' | 'move-ring' | 'remove-row' | 'remove-ring'> = {
+          place_ring: 'place-ring', move_ring: 'move-ring', remove_row: 'remove-row', remove_ring: 'remove-ring',
+        };
+        soundManager.play(soundMap[at]);
+        if (boardRef.current.getState().phase === 'FINISHED') soundManager.play('game-over');
+
+        if (white_time_ms != null) {
+          setWhiteTimeMs(white_time_ms);
+          setBlackTimeMs(black_time_ms);
+          setClockLastMoveAt(new Date().toISOString());
+        }
+      })
+      .on('broadcast', { event: 'game_sync' }, () => {
+        // Opponent's move was rejected by server — force full resync
+        localSeqRef.current = 0;
+        loadBoard();
+      })
       .on(
         'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'game_actions',
-          filter: `game_id=eq.${gameId}`,
-        },
-        () => {
-          if (!submittingRef.current) loadBoard();
-        },
+        { event: 'INSERT', schema: 'public', table: 'game_actions', filter: `game_id=eq.${gameId}` },
+        () => { loadBoard(); },
       )
       .on(
         'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'games',
-          filter: `id=eq.${gameId}`,
-        },
-        () => {
-          loadBoard();
-        },
+        { event: 'UPDATE', schema: 'public', table: 'games', filter: `id=eq.${gameId}` },
+        () => { loadBoard(); },
       )
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    channelRef.current = channel;
+    return () => { channelRef.current = null; supabase.removeChannel(channel); };
   }, [gameId, loadBoard]);
 
   // Presence tracking: detect when both players are on the game page
@@ -388,15 +512,47 @@ export default function GameBoard({
   const currentPlayer = snapshot?.currentPlayer ?? null;
   const phase = snapshot?.phase ?? null;
 
-  // Polling fallback
+  // Polling fallback (safety net for missed realtime events)
   useEffect(() => {
     if (!currentPlayer || phase === 'FINISHED') return;
     if (currentPlayer === userColor) return;
-    const id = setInterval(() => {
-      if (!submittingRef.current) loadBoard();
-    }, 3000);
+    const id = setInterval(loadBoard, 5000);
     return () => clearInterval(id);
   }, [currentPlayer, phase, userColor, loadBoard]);
+
+  // Game clock countdown for timed games
+  useEffect(() => {
+    if (!isTimed || !currentPlayer || gameStatus !== 'in_progress' || phase === 'FINISHED') return;
+    if (!clockLastMoveAt) return;
+
+    const intervalId = setInterval(() => {
+      const elapsed = Date.now() - new Date(clockLastMoveAt).getTime();
+      if (currentPlayer === 'WHITE') {
+        const remaining = (whiteTimeMs ?? 0) - elapsed;
+        if (remaining <= 0) {
+          // Time expired — trigger timeout via server
+          fetch('/api/game/move', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ game_id: gameId, action_type: 'place_ring', coord_1: '0,0' }),
+          }).then(() => loadBoard());
+          clearInterval(intervalId);
+        }
+      } else {
+        const remaining = (blackTimeMs ?? 0) - elapsed;
+        if (remaining <= 0) {
+          fetch('/api/game/move', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ game_id: gameId, action_type: 'place_ring', coord_1: '0,0' }),
+          }).then(() => loadBoard());
+          clearInterval(intervalId);
+        }
+      }
+    }, 200);
+
+    return () => clearInterval(intervalId);
+  }, [isTimed, currentPlayer, gameStatus, phase, clockLastMoveAt, whiteTimeMs, blackTimeMs, gameId, loadBoard]);
 
   const stepBack = useCallback(() => {
     if (viewingIndex === null) {
@@ -423,6 +579,17 @@ export default function GameBoard({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [stepBack, stepForward]);
+
+  // Measure the panel's rendered height so the board can size itself to the remaining space
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      setPanelHeight(entry.contentRect.height);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Loading state
   if (!snapshot) {
@@ -571,7 +738,7 @@ export default function GameBoard({
   };
 
   return (
-    <div className="fixed inset-0 z-50 wood-texture flex flex-col md:flex-row items-center md:items-center md:justify-start h-screen py-2 md:py-4">
+    <div className="fixed inset-0 z-50 wood-texture flex flex-col md:flex-row items-center md:justify-start h-screen py-2 md:py-4">
       {/* Procedural wood grain — full viewport */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"
         style={{ mixBlendMode: 'soft-light', opacity: 0.5 }}>
@@ -585,7 +752,7 @@ export default function GameBoard({
         </filter>
         <rect width="100%" height="100%" filter="url(#woodGrain)" />
       </svg>
-      <div className="order-2 md:order-first px-2 md:ml-4 w-full md:w-auto md:shrink-0 max-h-[40vh] md:max-h-none md:h-full self-stretch isolate">
+      <div ref={panelRef} className="order-2 md:order-first px-2 md:ml-4 w-full md:w-auto md:shrink-0 max-h-[40vh] md:max-h-none md:h-full self-stretch relative z-10 overflow-hidden">
       <GameSidePanel
         players={players}
         snapshot={snapshot}
@@ -606,9 +773,16 @@ export default function GameBoard({
         gameStatus={gameStatus}
         timeRemaining={timeRemaining}
         onCancel={cancelGame}
+        isTimed={isTimed}
+        whiteTimeMs={whiteTimeMs}
+        blackTimeMs={blackTimeMs}
+        clockLastMoveAt={clockLastMoveAt}
       />
       </div>
-      <div className="order-1 md:order-last flex-1 min-h-0">
+      <div
+        className="order-1 md:order-last w-full flex flex-col md:flex-1 md:min-h-0 md:self-stretch"
+        style={panelHeight > 0 ? { height: `calc(100vh - ${panelHeight}px - 1rem)` } : undefined}
+      >
       <YinshBoardSVG
         snapshot={displayedSnapshot}
         validDestSet={validDestSet}

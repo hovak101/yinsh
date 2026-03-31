@@ -101,6 +101,7 @@ export type Database = {
           sender_color: string
           sender_id: string
           status: string
+          time_control_ms: number | null
         }
         Insert: {
           created_at?: string
@@ -111,6 +112,7 @@ export type Database = {
           sender_color?: string
           sender_id: string
           status?: string
+          time_control_ms?: number | null
         }
         Update: {
           created_at?: string
@@ -121,6 +123,7 @@ export type Database = {
           sender_color?: string
           sender_id?: string
           status?: string
+          time_control_ms?: number | null
         }
         Relationships: [
           {
@@ -166,32 +169,44 @@ export type Database = {
       games: {
         Row: {
           black_player_id: string
+          black_time_remaining_ms: number | null
           ended_at: string | null
           game_mode: string
           id: number
+          last_move_at: string | null
           started_at: string | null
           status: string | null
+          time_control_ms: number | null
           white_player_id: string
+          white_time_remaining_ms: number | null
           winner_id: string | null
         }
         Insert: {
           black_player_id: string
+          black_time_remaining_ms?: number | null
           ended_at?: string | null
           game_mode?: string
           id?: number
+          last_move_at?: string | null
           started_at?: string | null
           status?: string | null
+          time_control_ms?: number | null
           white_player_id: string
+          white_time_remaining_ms?: number | null
           winner_id?: string | null
         }
         Update: {
           black_player_id?: string
+          black_time_remaining_ms?: number | null
           ended_at?: string | null
           game_mode?: string
           id?: number
+          last_move_at?: string | null
           started_at?: string | null
           status?: string | null
+          time_control_ms?: number | null
           white_player_id?: string
+          white_time_remaining_ms?: number | null
           winner_id?: string | null
         }
         Relationships: [

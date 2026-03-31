@@ -18,7 +18,7 @@ export default function SidebarNav() {
 
   return (
     <div
-      className="fixed left-3 top-3 bottom-3 w-14 rounded-xl border border-white/15 backdrop-brightness-75 bg-[rgba(60,30,8,0.65)] dark:bg-[rgba(40,22,8,0.85)] flex flex-col items-center justify-between py-4 z-50"
+      className="fixed bottom-0 left-0 right-0 h-14 md:bottom-3 md:left-3 md:right-auto md:top-3 md:h-auto md:w-14 rounded-t-xl md:rounded-xl border border-white/15 backdrop-brightness-75 bg-[rgba(60,30,8,0.65)] dark:bg-[rgba(40,22,8,0.85)] flex flex-row md:flex-col items-center justify-between px-4 md:px-0 md:py-4 z-50"
       style={{
         boxShadow: [
           'inset 0 1px 0 rgba(255,255,255,0.12)',
@@ -38,7 +38,7 @@ export default function SidebarNav() {
       >
         Y
       </Link>
-      <div className="flex flex-col items-center gap-2">
+      <div className="flex flex-row md:flex-col items-center gap-2">
         <div className="[&_button_svg]:text-white/75 [&_button:hover_svg]:text-white">
           <ThemeSwitcher />
         </div>

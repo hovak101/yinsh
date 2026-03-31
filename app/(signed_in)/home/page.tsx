@@ -26,7 +26,7 @@ export default async function HomePage() {
   // Fetch incoming game invites
   const { data: rawGameInvites } = await supabase
     .from('game_invites')
-    .select('id, sender_id, receiver_id, sender_color, created_at')
+    .select('id, sender_id, receiver_id, sender_color, created_at, time_control_ms')
     .eq('receiver_id', user.id)
     .eq('status', 'pending')
     .order('created_at', { ascending: false });
@@ -75,6 +75,7 @@ export default async function HomePage() {
       opponent_username: info.username,
       opponent_avatar_url: info.avatar_url,
       created_at: inv.created_at,
+      time_control_ms: inv.time_control_ms ?? null,
     };
   });
 
@@ -157,10 +158,10 @@ export default async function HomePage() {
   const initial = displayName[0]?.toUpperCase() ?? '?';
 
   return (
-    <div className="grid grid-cols-3 gap-4 h-[calc(100vh-2.5rem)]">
+    <div className="flex flex-col gap-4 md:grid md:grid-cols-2 lg:grid-cols-3 lg:gap-4 lg:h-[calc(100vh-2.5rem)]">
 
       {/* Column 1: Profile + Friend Leaderboard */}
-      <div className="flex flex-col gap-4 min-h-0">
+      <div className="flex flex-col gap-4 min-h-0 order-1">
         {/* Profile */}
         <div className="bg-card rounded-2xl shadow-lg">
           <Link
@@ -193,7 +194,7 @@ export default async function HomePage() {
       </div>
 
       {/* Column 2: Actions */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 order-first md:order-none">
         <div className="bg-card rounded-2xl p-4 shadow-lg flex flex-col gap-3">
           <InlineSearchBar />
           <Button variant="outline" size="lg" className="w-full" asChild>
@@ -225,7 +226,7 @@ export default async function HomePage() {
       </div>
 
       {/* Column 3: Notifications */}
-      <div className="bg-card rounded-2xl p-4 shadow-lg min-h-0">
+      <div className="bg-card rounded-2xl p-4 shadow-lg min-h-0 order-2 md:col-span-2 lg:col-span-1">
         <HomeNotificationsClient
           userId={user.id}
           initialGameInvites={initialGameInvites}

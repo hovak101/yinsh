@@ -33,11 +33,13 @@ export async function POST(request: NextRequest) {
     return Response.json({ success: true, status: game.status });
   }
 
+  const now = new Date().toISOString();
   const { error: updateError } = await supabase
     .from('games')
     .update({
       status: 'in_progress',
-      started_at: new Date().toISOString(),
+      started_at: now,
+      last_move_at: now,
     })
     .eq('id', game_id);
 

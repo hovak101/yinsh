@@ -14,6 +14,12 @@ interface GameInviteListProps {
   onCancel: (id: number) => void;
 }
 
+function formatTimeControl(ms: number | null): string | null {
+  if (ms == null) return null;
+  const mins = ms / 60000;
+  return `${mins} min`;
+}
+
 function timeAgo(dateStr: string) {
   const diff = Date.now() - new Date(dateStr).getTime();
   const mins = Math.floor(diff / 60000);
@@ -69,7 +75,9 @@ export default function GameInviteList({
                         {invite.opponent_username}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        as {invite.sender_color === 'white' ? 'Black' : 'White'} · {timeAgo(invite.created_at)}
+                        as {invite.sender_color === 'white' ? 'Black' : 'White'}
+                        {invite.time_control_ms ? ` · ${formatTimeControl(invite.time_control_ms)}` : ''}
+                        {' · '}{timeAgo(invite.created_at)}
                       </span>
                     </div>
                   </Link>
@@ -134,7 +142,9 @@ export default function GameInviteList({
                         {invite.opponent_username}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        waiting · {timeAgo(invite.created_at)}
+                        waiting
+                        {invite.time_control_ms ? ` · ${formatTimeControl(invite.time_control_ms)}` : ''}
+                        {' · '}{timeAgo(invite.created_at)}
                       </span>
                     </div>
                   </Link>

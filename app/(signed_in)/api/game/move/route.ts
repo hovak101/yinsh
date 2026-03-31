@@ -10,14 +10,9 @@ function parseCoord(s: string): CubeCoord | null {
 }
 
 export async function POST(request: NextRequest) {
-  // 1. Auth
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 });
-  }
 
-  // 2. Parse & basic validate body
+  // 1. Parse body (sync, no await needed beyond json)
   const body = await request.json() as {
     game_id?: number;
     action_type?: string;
@@ -31,13 +26,19 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: 'Missing or invalid body fields' }, { status: 400 });
   }
 
-  // 3. Load game record
-  const { data: game } = await supabase
-    .from('games')
-    .select('*')
-    .eq('id', game_id)
-    .single();
+  // 2. Parallel reads: auth + game record + action history
+  const [authResult, gameResult, actionsResult] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase.from('games').select('*').eq('id', game_id).single(),
+    supabase.from('game_actions').select('*').eq('game_id', game_id).order('sequence_number'),
+  ]);
 
+  const { data: { user }, error: authError } = authResult;
+  if (authError || !user) {
+    return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { data: game } = gameResult;
   if (!game) {
     return Response.json({ error: 'Game not found' }, { status: 404 });
   }
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: 'Game has not started yet' }, { status: 409 });
   }
 
-  // 4. Authorisation
+  // 3. Authorisation
   const isWhite = game.white_player_id === user.id;
   const isBlack = game.black_player_id === user.id;
   if (!isWhite && !isBlack) {
@@ -56,11 +57,74 @@ export async function POST(request: NextRequest) {
   }
   const userColor: PlayerColor = isWhite ? 'WHITE' : 'BLACK';
 
-  // 5. Replay board state
-  const board = new YinshBoard(supabase as any);
-  const loaded = await board.loadBoardFromDb(String(game_id));
-  if (!loaded) {
-    return Response.json({ error: 'Failed to load board state' }, { status: 500 });
+  // 4. Time control check — deduct elapsed time for the moving player
+  const isTimed = game.time_control_ms != null;
+  let whiteTimeRemaining = game.white_time_remaining_ms as number | null;
+  let blackTimeRemaining = game.black_time_remaining_ms as number | null;
+
+  if (isTimed && game.last_move_at) {
+    const now = Date.now();
+    const elapsed = now - new Date(game.last_move_at).getTime();
+
+    if (isWhite) {
+      whiteTimeRemaining = (whiteTimeRemaining ?? 0) - elapsed;
+      if (whiteTimeRemaining <= 0) {
+        await supabase.from('games').update({
+          status: 'finished',
+          winner_id: game.black_player_id,
+          ended_at: new Date().toISOString(),
+          white_time_remaining_ms: 0,
+        }).eq('id', game_id);
+        try { await updateRatings(supabase, game_id, game.black_player_id); } catch {}
+        return Response.json({ error: 'Time expired', game_status: 'BLACK_WINS' }, { status: 400 });
+      }
+    } else {
+      blackTimeRemaining = (blackTimeRemaining ?? 0) - elapsed;
+      if (blackTimeRemaining <= 0) {
+        await supabase.from('games').update({
+          status: 'finished',
+          winner_id: game.white_player_id,
+          ended_at: new Date().toISOString(),
+          black_time_remaining_ms: 0,
+        }).eq('id', game_id);
+        try { await updateRatings(supabase, game_id, game.white_player_id); } catch {}
+        return Response.json({ error: 'Time expired', game_status: 'WHITE_WINS' }, { status: 400 });
+      }
+    }
+  }
+
+  // 5. Replay board state from already-fetched actions (no extra DB call)
+  const actionsData = actionsResult.data ?? [];
+  const board = new YinshBoard();
+  for (const row of actionsData) {
+    if (!row.coord_1) continue;
+    const ac1 = parseCoord(row.coord_1);
+    const ac2 = row.coord_2 ? parseCoord(row.coord_2) : null;
+    if (!ac1) return Response.json({ error: 'Corrupt action log' }, { status: 500 });
+    const player = board.getState().currentPlayer;
+
+    let replayResult;
+    switch (row.action_type) {
+      case ACTION.PLACE_RING:
+        replayResult = board.placeRing(ac1, player);
+        break;
+      case ACTION.MOVE_RING:
+        if (!ac2) return Response.json({ error: 'Corrupt action log' }, { status: 500 });
+        replayResult = board.attemptMove(ac1, ac2, player);
+        break;
+      case ACTION.REMOVE_ROW:
+        if (!ac2) return Response.json({ error: 'Corrupt action log' }, { status: 500 });
+        replayResult = board.deleteRow(ac1, ac2, player);
+        break;
+      case ACTION.REMOVE_RING:
+        replayResult = board.removeRing(ac1, player);
+        break;
+      default:
+        return Response.json({ error: 'Corrupt action log' }, { status: 500 });
+    }
+    if (!replayResult.success) {
+      return Response.json({ error: 'Failed to replay board state' }, { status: 500 });
+    }
   }
 
   // 6. Parse coordinates
@@ -98,50 +162,68 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: result.message }, { status: 400 });
   }
 
-  // 8. Determine next sequence_number
-  const { count } = await supabase
-    .from('game_actions')
-    .select('*', { count: 'exact', head: true })
-    .eq('game_id', game_id);
-  const sequence_number = (count ?? 0) + 1;
+  // 8. Sequence number from already-fetched actions count
+  const sequence_number = actionsData.length + 1;
 
-  // 9. Persist the action
-  const { error: insertError } = await supabase.from('game_actions').insert({
-    game_id,
-    action_type,
-    coord_1,
-    coord_2: coord_2 ?? null,
-    sequence_number,
-  });
-  if (insertError) {
-    return Response.json({ error: 'DB write failed' }, { status: 500 });
-  }
-
-  // 10. Update game status
+  // 9. Persist action + update game in parallel
   const winStatus = board.checkWinCondition();
+  const now = new Date().toISOString();
 
   if (winStatus !== 'IN_PROGRESS') {
     const winner_id = winStatus === 'WHITE_WINS' ? game.white_player_id : game.black_player_id;
-    const { error: gameUpdateError } = await supabase.from('games').update({
-      status: 'finished',
-      winner_id,
-      ended_at: new Date().toISOString(),
-    }).eq('id', game_id);
-    if (gameUpdateError) {
-      console.error('[move] Failed to update game status:', gameUpdateError.message);
-    } else {
-      try {
-        await updateRatings(supabase, game_id, winner_id);
-      } catch (eloError) {
+    const [{ error: insertError }, { error: gameUpdateError }] = await Promise.all([
+      supabase.from('game_actions').insert({
+        game_id, action_type, coord_1, coord_2: coord_2 ?? null, sequence_number,
+      }),
+      supabase.from('games').update({
+        status: 'finished',
+        winner_id,
+        ended_at: now,
+        last_move_at: now,
+        ...(isTimed ? {
+          white_time_remaining_ms: whiteTimeRemaining,
+          black_time_remaining_ms: blackTimeRemaining,
+        } : {}),
+      }).eq('id', game_id),
+    ]);
+    if (insertError) {
+      return Response.json({ error: 'DB write failed' }, { status: 500 });
+    }
+    if (!gameUpdateError) {
+      try { await updateRatings(supabase, game_id, winner_id); } catch (eloError) {
         console.error('[move] ELO update failed:', eloError);
       }
+    } else {
+      console.error('[move] Failed to update game status:', gameUpdateError.message);
+    }
+  } else {
+    const gameUpdate = isTimed
+      ? supabase.from('games').update({
+          last_move_at: now,
+          white_time_remaining_ms: whiteTimeRemaining,
+          black_time_remaining_ms: blackTimeRemaining,
+        }).eq('id', game_id)
+      : Promise.resolve({ error: null });
+
+    const [{ error: insertError }] = await Promise.all([
+      supabase.from('game_actions').insert({
+        game_id, action_type, coord_1, coord_2: coord_2 ?? null, sequence_number,
+      }),
+      gameUpdate,
+    ]);
+    if (insertError) {
+      return Response.json({ error: 'DB write failed' }, { status: 500 });
     }
   }
 
-  // 11. Return success response
+  // 10. Return success response
   return Response.json({
     success: true,
     sequence_number,
     game_status: winStatus,
+    ...(isTimed ? {
+      white_time_remaining_ms: whiteTimeRemaining,
+      black_time_remaining_ms: blackTimeRemaining,
+    } : {}),
   });
 }

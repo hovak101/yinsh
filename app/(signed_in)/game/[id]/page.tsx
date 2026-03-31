@@ -70,6 +70,10 @@ async function GameLoader({ id }: { id: string }) {
       initialGameStatus={game.status ?? 'in_progress'}
       gameCreatedAt={invite?.created_at ?? new Date().toISOString()}
       creatorId={invite?.sender_id ?? game.white_player_id}
+      timeControlMs={game.time_control_ms ?? null}
+      initialWhiteTimeMs={game.white_time_remaining_ms ?? null}
+      initialBlackTimeMs={game.black_time_remaining_ms ?? null}
+      lastMoveAt={game.last_move_at ?? null}
     />
   );
 }
