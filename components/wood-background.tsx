@@ -1,6 +1,6 @@
 export function WoodBackground() {
   return (
-    <div className="fixed inset-0 -z-10 wood-texture">
+    <div className="fixed inset-0 -z-10 wood-texture will-change-transform">
       <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-50 dark:opacity-[0.15]" preserveAspectRatio="none"
         style={{ mixBlendMode: 'soft-light' }}>
         <filter id="globalWoodGrain">
