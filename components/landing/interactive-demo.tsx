@@ -250,9 +250,11 @@ export default function InteractiveDemo() {
       </div>
 
       {/* Instruction */}
-      <p className="text-sm text-white/70 text-center max-w-sm">
-        {isDone ? info.done : info.instruction}
-      </p>
+      <div className="h-12 flex items-center justify-center max-w-sm w-full">
+        <p className="text-sm text-white/70 text-center">
+          {isDone ? info.done : info.instruction}
+        </p>
+      </div>
 
       {/* Board */}
       <div className="w-full max-w-sm aspect-square">
